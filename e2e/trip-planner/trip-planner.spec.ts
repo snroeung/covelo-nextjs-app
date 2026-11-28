@@ -98,4 +98,30 @@ test.describe.serial('Trip planner detail page', () => {
 
     await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
   });
+
+  test('scheduling a thing-to-do onto a day moves it out of the Things to Do pool', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+
+    await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
+
+    const firstTodo = page.getByTestId('todo-activity').first();
+    const activityName = (await firstTodo.getByTestId('todo-activity-name').innerText()).trim();
+    expect(activityName.length).toBeGreaterThan(0);
+    const countBefore = await page.getByTestId('todo-activity').count();
+
+    // Open the row's kebab menu → "Move to Itinerary" → first available day.
+    await firstTodo.locator('.activity-menu button').first().click();
+    await page.getByRole('button', { name: /move to itinerary/i }).click();
+    await page
+      .getByRole('button', { name: /Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/ })
+      .first()
+      .click();
+
+    // Move-out: that activity no longer appears in the pool.
+    await expect(
+      page.getByTestId('todo-activity').filter({ hasText: activityName }),
+    ).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('todo-activity')).toHaveCount(countBefore - 1);
+  });
 });

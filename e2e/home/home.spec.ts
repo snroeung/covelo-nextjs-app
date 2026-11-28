@@ -74,6 +74,18 @@ test.describe('Home — / (signed out)', () => {
     await expect(page).toHaveURL(/\/search/);
   });
 
+  test('the "What\'s next" roadmap shows the Covelo AI card', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+
+    const card = page.getByRole('heading', { name: /^Covelo AI$/ });
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeVisible();
+    await expect(
+      page.getByText(/surprise-me itineraries, trip ideas and smart points recommendations/i),
+    ).toBeVisible();
+  });
+
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
