@@ -44,6 +44,7 @@ export interface TripPin {
   label: string;
   lng: number;
   lat: number;
+  radius?: number; // search-area radius in metres; see DEFAULT_PIN_RADIUS in lib/geo.ts
 }
 
 export interface Activity {
@@ -51,6 +52,9 @@ export interface Activity {
   name: string;
   address: string;
   added_at: string; // ISO timestamp
+  lat?: number;                         // origin coordinates (from the pin it was added from)
+  lng?: number;                         // — required for plotting the activity on the day route
+  pin_id?: string;                      // the saved pin this activity came from, if any
   photo_url?: string;
   time?: string;                        // "HH:MM" — scheduled time in itinerary
   duration?: string;                    // e.g. "1h", "30m", "2h 30m"

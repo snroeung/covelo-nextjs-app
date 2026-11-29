@@ -42,10 +42,10 @@ export function useBookmarks(trip_id: string) {
 
   const add = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (input: { type: BookmarkType; title: string; data: any }) => {
+    (input: { type: BookmarkType; title: string; data: any; item_id?: string }) => {
       const bm = _add({
-        ...input, trip_id,
-        item_id: ''
+        type: input.type, title: input.title, data: input.data, trip_id,
+        item_id: input.item_id ?? '',
       });
       return bm;
     },

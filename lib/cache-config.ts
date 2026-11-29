@@ -36,6 +36,9 @@ export const cacheKeys = {
   // Mapbox forward-geocode result for a free-text query (fallback path); normalized lowercase
   geocode:          (query: string) =>
     `place:geocode:${query.trim().toLowerCase()}`,
+  // Mapbox Directions route for a fixed ordered coordinate set + profile (day itinerary route)
+  directions:       (hash: string) =>
+    `place:directions:${hash}`,
   // Google place ID only — the one Places value Google allows storing indefinitely
   hotelGooglePlaceId: (accommodationId: string) =>
     `place:hotel-gid:${accommodationId}`,
@@ -69,6 +72,8 @@ export const CACHE = {
   locationHealth:   { ttl: TTL.THIRTY_SECONDS },
   // Geocode results are stable for a given query string
   geocode:          { ttl: TTL.ONE_DAY },
+  // A route is deterministic for a fixed ordered coordinate set + profile
+  directions:       { ttl: TTL.ONE_DAY },
   // Doubles as Google's recommended 12-month place ID refresh
   hotelGooglePlaceId: { ttl: TTL.ONE_YEAR },
   transferBonuses:  { ttl: TTL.FIFTEEN_MINUTES },

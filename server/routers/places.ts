@@ -4,6 +4,7 @@ import { flaggedProcedure, router } from '@/server/trpc';
 import { isEnabled } from '@/lib/feature-flags';
 import { getPlaceAutocomplete, getAirportsForQuery, getPlaceLatLng, getNearestAirport, getPlacePhoto, getHotelGoogleReviews } from '@/lib/places';
 import { geocodeText } from '@/lib/geocode';
+import { getDirections } from '@/lib/directions';
 
 export const placesRouter = router({
   /**
@@ -97,6 +98,26 @@ export const placesRouter = router({
       const ref = await getPlacePhoto(name, address);
       if (!ref) return null;
       return `/api/place-photo?ref=${encodeURIComponent(ref)}`;
+    }),
+
+  /**
+   * Road-following route through an ordered set of itinerary stops (Mapbox
+   * Directions). Draws a day's route on the trip map. Gated by integration:mapbox;
+   * cached a day in Redis. Returns null when the stops can't be routed.
+   */
+  directions: flaggedProcedure("api:places")
+    .input(z.object({
+      coordinates: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(2).max(25),
+      profile: z.enum(['driving', 'walking', 'cycling']).default('driving'),
+    }))
+    .query(async ({ input: { coordinates, profile } }) => {
+      if (!isEnabled("integration:mapbox")) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Directions are not available in this environment.",
+        });
+      }
+      return getDirections(coordinates, profile);
     }),
 
   /**

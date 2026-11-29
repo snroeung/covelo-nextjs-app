@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   createTrip, deleteTrip, loadTrips, updateTrip as localUpdate,
   loadTripsFromDb, upsertTripToDb, deleteTripFromDb, migrateLocalTripsToDb,
-  type Trip, type Activity,
+  type Trip, type Activity, type TripPin,
 } from '@/lib/trips';
 
 type DbClient = Awaited<ReturnType<typeof import('@/lib/supabase/client').createClient>>;
@@ -105,12 +105,21 @@ export function useTrips() {
     });
   }, []);
 
-  const addActivity = useCallback((tripId: string, name: string, address: string): string => {
+  const addActivity = useCallback((
+    tripId: string,
+    name: string,
+    address: string,
+    coords?: { lat?: number; lng?: number; pin_id?: string },
+  ): string => {
     const newActivity: Activity = {
       id:       crypto.randomUUID(),
       name,
       address,
       added_at: new Date().toISOString(),
+      ...(coords?.lat != null && coords?.lng != null
+        ? { lat: coords.lat, lng: coords.lng }
+        : {}),
+      ...(coords?.pin_id ? { pin_id: coords.pin_id } : {}),
     };
     setTrips((prev) => {
       const next = prev.map((t) =>
@@ -121,6 +130,33 @@ export function useTrips() {
       return next;
     });
     return newActivity.id;
+  }, []);
+
+  const addPin = useCallback((tripId: string, pin: TripPin) => {
+    setTrips((prev) => {
+      const next = prev.map((t) => {
+        if (t.id !== tripId) return t;
+        const pins = t.pins ?? [];
+        if (pins.some((p) => p.id === pin.id)) return t;
+        return { ...t, pins: [...pins, pin] };
+      });
+      const trip = next.find((t) => t.id === tripId);
+      if (trip) persist(trip);
+      return next;
+    });
+  }, []);
+
+  const updatePin = useCallback((tripId: string, pinId: string, patch: Partial<Omit<TripPin, 'id'>>) => {
+    setTrips((prev) => {
+      const next = prev.map((t) =>
+        t.id === tripId
+          ? { ...t, pins: (t.pins ?? []).map((p) => p.id === pinId ? { ...p, ...patch } : p) }
+          : t
+      );
+      const trip = next.find((t) => t.id === tripId);
+      if (trip) persist(trip);
+      return next;
+    });
   }, []);
 
   const patchActivity = useCallback((tripId: string, activityId: string, patch: Partial<Omit<Activity, 'id' | 'added_at'>>) => {
@@ -234,6 +270,7 @@ export function useTrips() {
   return {
     trips, syncing,
     addTrip, removeTrip, updateTrip,
+    addPin, updatePin,
     addActivity, patchActivity, removeActivity,
     assignActivityToDay, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay,

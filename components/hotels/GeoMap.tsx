@@ -5,6 +5,7 @@ import { trpc } from '@/lib/trpc-client';
 import { MapLoading } from '@/components/ui/loading/MapLoading';
 import { UnavailableBanner } from '@/components/ui/UnavailableBanner';
 import { useMapUnavailable } from '@/hooks/useLocationUnavailable';
+import { circlePolygon, clampPinRadius, DEFAULT_PIN_RADIUS } from '@/lib/geo';
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_API_KEY ?? '';
 
@@ -14,8 +15,27 @@ export interface GeoPin {
   lng: number;
   label?: string;
   draggable?: boolean;
+  radius?: number; // saved-pin search-area radius in metres
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data?: any;
+}
+
+/** A single stop on a day route — ordered, 1-indexed `index` is shown on the marker. */
+export interface RouteStop {
+  id: string;
+  label: string;
+  lng: number;
+  lat: number;
+  index: number;
+}
+
+/** Actions the pin card can invoke back into the map (save/remove/adjust radius). */
+export interface PinCardActions {
+  isSaved: boolean;
+  radius: number;
+  savePin: () => void;
+  removePin: () => void;
+  setRadius: (meters: number) => void;
 }
 
 interface GeocodingFeature {
@@ -25,7 +45,7 @@ interface GeocodingFeature {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface InternalPin { id: string; label: string; lng: number; lat: number; markerEl: HTMLDivElement; marker: any }
+interface InternalPin { id: string; label: string; lng: number; lat: number; markerEl: HTMLDivElement; marker: any; radius?: number; transient?: boolean }
 
 interface GeoMapProps {
   isDark: boolean;
@@ -38,7 +58,7 @@ interface GeoMapProps {
   // Fixed-pin dock-card mode (Hotel)
   pins?: GeoPin[];
   center?: { lat: number; lng: number };
-  renderPinCard?: (pin: GeoPin) => { expanded: ReactNode; tuck: ReactNode };
+  renderPinCard?: (pin: GeoPin, actions: PinCardActions) => { expanded: ReactNode; tuck: ReactNode };
 
   // Interactive pin-CRUD mode (Trip)
   lat?: number;
@@ -54,6 +74,36 @@ interface GeoMapProps {
   header?: false | { title: string };
   minimized?: boolean;
   onToggleMinimize?: () => void;
+
+  // Unified hotel search (Place | Hotel toggle on the search box)
+  enableHotelSearch?: boolean;
+  onHotelSearchSelect?: (loc: { label: string; lng: number; lat: number }) => void;
+  // Switching to Hotel mode searches the current area (active pin, else destination).
+  onEnterHotelMode?: (center: { label: string; lng: number; lat: number }) => void;
+  onSearchModeChange?: (mode: 'place' | 'hotel') => void;
+  // Hotels to highlight on the map while in Hotel mode.
+  hotelMarkers?: HotelMarker[];
+  onHotelMarkerClick?: (id: string) => void;
+  highlightedHotelId?: string | null;
+
+  // Per-day itinerary route overlay (one day at a time)
+  routeStops?: RouteStop[];
+  routeGeometry?: RouteGeometry | null;
+}
+
+/** A road-following route geometry (Mapbox Directions LineString), or a straight fallback. */
+export interface RouteGeometry {
+  type: 'LineString';
+  coordinates: [number, number][];
+}
+
+/** A hotel highlighted on the map in Hotel mode. */
+export interface HotelMarker {
+  id: string;
+  lng: number;
+  lat: number;
+  label: string;
+  price?: string; // short price badge, e.g. "$434"
 }
 
 // POI label layers present in both streets-v12 and dark-v11
@@ -89,6 +139,40 @@ const IDLE_PIN_CSS = [
   'box-shadow:0 1px 4px rgba(0,0,0,0.2)', 'cursor:grab', 'transition:all .15s',
 ].join(';');
 
+// Transient search-preview pin — not yet saved to the trip. Dashed ring, lime fill.
+const TRANSIENT_PIN_CSS = [
+  'width:22px', 'height:22px', 'border-radius:50%',
+  'background:#84CC16', 'border:2.5px dashed #fff',
+  'box-shadow:0 2px 8px rgba(0,0,0,0.35)', 'cursor:pointer', 'transition:all .15s',
+].join(';');
+
+// Highlighted hotel marker shown in Hotel mode.
+const HOTEL_MARKER_CSS = [
+  'display:flex', 'align-items:center', 'gap:4px',
+  'padding:3px 8px', 'border-radius:999px',
+  'background:#84CC16', 'color:#0C0C0D', 'border:2px solid #fff',
+  'font:700 11px/1 var(--font-geist-sans), system-ui, sans-serif', 'white-space:nowrap',
+  'box-shadow:0 2px 8px rgba(0,0,0,0.35)', 'cursor:pointer', 'transition:all .12s',
+].join(';');
+
+// The hotel currently selected/hovered in the results panel.
+const HOTEL_MARKER_ACTIVE_CSS = [
+  'display:flex', 'align-items:center', 'gap:4px',
+  'padding:4px 10px', 'border-radius:999px',
+  'background:#0D1B2A', 'color:#fff', 'border:2px solid #84CC16',
+  'font:700 12px/1 var(--font-geist-sans), system-ui, sans-serif', 'white-space:nowrap',
+  'box-shadow:0 4px 12px rgba(0,0,0,0.45)', 'cursor:pointer', 'transition:all .12s',
+].join(';');
+
+// Numbered stop marker on a day route.
+const ROUTE_MARKER_CSS = [
+  'width:26px', 'height:26px', 'border-radius:50%',
+  'background:#0D1B2A', 'color:#fff', 'border:2px solid #fff',
+  'display:flex', 'align-items:center', 'justify-content:center',
+  'font:700 13px/1 var(--font-geist-sans), system-ui, sans-serif',
+  'box-shadow:0 2px 8px rgba(0,0,0,0.4)', 'cursor:default',
+].join(';');
+
 const ChevronUp = (
   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
     <path d="M5 15l7-7 7 7" />
@@ -101,6 +185,9 @@ export function GeoMap({
   lat, lng, destinationLabel, borderCls = '', enableSearch, enablePoiPopup,
   showPinTabs, draggableMarkers, initialPins, onPinsChange,
   header, minimized = false, onToggleMinimize,
+  enableHotelSearch, onHotelSearchSelect, onEnterHotelMode, onSearchModeChange,
+  hotelMarkers, onHotelMarkerClick, highlightedHotelId,
+  routeStops, routeGeometry,
 }: GeoMapProps) {
   const dockMode = pins !== undefined;
   // Mapbox down → a banner over this map view only (not the page). Shares the health query.
@@ -130,6 +217,7 @@ export function GeoMap({
   const pinElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const [openPin, setOpenPin] = useState<GeoPin | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [interactiveReady, setInteractiveReady] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const openPinIdRef = useRef<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -328,8 +416,20 @@ export function GeoMap({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodingFeature[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchMode, setSearchMode] = useState<'place' | 'hotel'>('place');
   const [mapHovered, setMapHovered] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const transientPinIdRef = useRef<string | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const routeMarkersRef = useRef<any[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const hotelMarkersRef = useRef<any[]>([]);
+  const onHotelMarkerClickRef = useRef(onHotelMarkerClick);
+  useEffect(() => { onHotelMarkerClickRef.current = onHotelMarkerClick; });
+  const circleSourceIdsRef = useRef<string[]>([]);
+  const lastFitKeyRef = useRef<string>('');
+  const lastHotelFitKeyRef = useRef<string>('');
+  const [styleEpoch, setStyleEpoch] = useState(0);
 
   const hasCoords = !dockMode && lat != null && lng != null && (lat !== 0 || lng !== 0);
 
@@ -385,26 +485,45 @@ export function GeoMap({
   }, [onPinClick, renderPinCard, fetchPlaceInfo]);
 
   function persistPins() {
+    // Only saved pins reach the trip — the transient search-preview pin is skipped,
+    // and each saved pin carries its search-radius.
     onPinsChangeRef.current?.(
-      pinsRef.current.map(({ id, label, lng: pLng, lat: pLat }) => ({ id, label, lng: pLng, lat: pLat })),
+      pinsRef.current
+        .filter((p) => !p.transient)
+        .map(({ id, label, lng: pLng, lat: pLat, radius }) => ({ id, label, lng: pLng, lat: pLat, radius })),
     );
   }
 
+  // Drop the transient search-preview pin (if any) — its marker and ref entry.
+  function clearTransientPin() {
+    const id = transientPinIdRef.current;
+    if (!id) return;
+    const pin = pinsRef.current.find((p) => p.id === id);
+    if (pin) pin.marker.remove();
+    pinsRef.current = pinsRef.current.filter((p) => p.id !== id);
+    transientPinIdRef.current = null;
+    setInteractivePins([...pinsRef.current]);
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function spawnPin(map: any, mapboxgl: any, pLng: number, pLat: number, label: string, pinId?: string, openCard = false): InternalPin {
+  function spawnPin(map: any, mapboxgl: any, pLng: number, pLat: number, label: string, pinId?: string, openCard = false, opts?: { transient?: boolean; radius?: number }): InternalPin {
+    const transient = opts?.transient ?? false;
+    // A new transient preview replaces any previous one.
+    if (transient) clearTransientPin();
+
     // Imperative restyle of Mapbox marker DOM nodes — not React state.
     // eslint-disable-next-line react-hooks/immutability
     for (const p of pinsRef.current) p.markerEl.style.cssText = IDLE_PIN_CSS;
 
     const el = document.createElement('div');
-    el.style.cssText = ACTIVE_PIN_CSS;
+    el.style.cssText = transient ? TRANSIENT_PIN_CSS : ACTIVE_PIN_CSS;
 
-    const marker = new mapboxgl.Marker({ element: el, draggable: draggableMarkers ?? true })
+    const marker = new mapboxgl.Marker({ element: el, draggable: (draggableMarkers ?? true) && !transient })
       .setLngLat([pLng, pLat])
       .addTo(map);
 
-    const id = pinId ?? (pinsRef.current.length === 0 ? 'default' : crypto.randomUUID());
-    const pin: InternalPin = { id, label, lng: pLng, lat: pLat, markerEl: el, marker };
+    const id = pinId ?? (pinsRef.current.length === 0 && !transient ? 'default' : crypto.randomUUID());
+    const pin: InternalPin = { id, label, lng: pLng, lat: pLat, markerEl: el, marker, radius: opts?.radius, transient };
 
     el.addEventListener('click', (e: MouseEvent) => {
       e.stopPropagation();
@@ -420,17 +539,38 @@ export function GeoMap({
     });
 
     pinsRef.current = [...pinsRef.current, pin];
+    if (transient) transientPinIdRef.current = id;
     activePinIdRef.current = id;
     setInteractivePins([...pinsRef.current]);
     setActivePinId(id);
     if (renderPinCard && openCard) {
-      const geoPin: GeoPin = { id, label, lat: pLat, lng: pLng };
+      const geoPin: GeoPin = { id, label, lat: pLat, lng: pLng, radius: opts?.radius };
       setOpenPin(geoPin);
       fetchPlaceInfo(geoPin);
     }
-    if (!isRestoringRef.current) persistPins();
+    if (!isRestoringRef.current && !transient) persistPins();
 
     return pin;
+  }
+
+  // Promote the transient preview pin (or any pin) into a saved trip pin with a radius.
+  function savePin(pinId: string) {
+    const pin = pinsRef.current.find((p) => p.id === pinId);
+    if (!pin) return;
+    pin.transient = false;
+    if (pin.radius == null) pin.radius = DEFAULT_PIN_RADIUS;
+    pin.markerEl.style.cssText = ACTIVE_PIN_CSS;
+    if (transientPinIdRef.current === pinId) transientPinIdRef.current = null;
+    setInteractivePins([...pinsRef.current]);
+    persistPins();
+  }
+
+  function setPinRadius(pinId: string, meters: number) {
+    const pin = pinsRef.current.find((p) => p.id === pinId);
+    if (!pin) return;
+    pin.radius = clampPinRadius(meters);
+    setInteractivePins([...pinsRef.current]);
+    persistPins();
   }
 
   function removePin(pinId: string) {
@@ -468,15 +608,40 @@ export function GeoMap({
     }
   }
 
+  function switchSearchMode(mode: 'place' | 'hotel') {
+    setSearchMode(mode);
+    setSearchResults([]);
+    onSearchModeChange?.(mode);
+    if (mode !== 'hotel') return;
+    // Highlight hotels for the current area: the active saved pin, else the destination.
+    const active = pinsRef.current.find((p) => p.id === activePinIdRef.current && !p.transient);
+    const center = active
+      ? { label: active.label, lng: active.lng, lat: active.lat }
+      : { label: destinationLabel ?? '', lng: lng ?? 0, lat: lat ?? 0 };
+    if (center.lng !== 0 || center.lat !== 0) onEnterHotelMode?.(center);
+  }
+
   function handleSearchSelect(feature: GeocodingFeature) {
     const map = mapRef.current;
     if (!map) return;
     const [fLng, fLat] = feature.center;
     const label = feature.place_name.split(',')[0].trim();
-    map.flyTo({ center: [fLng, fLat], zoom: 14, duration: 600 });
-    import('mapbox-gl').then(({ default: mapboxgl }) => spawnPin(map, mapboxgl, fLng, fLat, label, undefined, true));
     setSearchQuery('');
     setSearchResults([]);
+
+    if (searchMode === 'hotel') {
+      // Hotel mode hands the location to the page, which runs stays.search and
+      // shows the result + points comparison in the Lodging section. No map pin.
+      map.flyTo({ center: [fLng, fLat], zoom: 13, duration: 600 });
+      onHotelSearchSelect?.({ label, lng: fLng, lat: fLat });
+      return;
+    }
+
+    // Place mode: fly there and open a transient preview card for a quick add —
+    // the pin is NOT saved to the trip unless the user explicitly saves it.
+    map.flyTo({ center: [fLng, fLat], zoom: 14, duration: 600 });
+    import('mapbox-gl').then(({ default: mapboxgl }) =>
+      spawnPin(map, mapboxgl, fLng, fLat, label, undefined, true, { transient: true }));
   }
 
   useEffect(() => {
@@ -506,7 +671,7 @@ export function GeoMap({
         const saved = initialPinsRef.current;
         if (saved && saved.length > 0) {
           isRestoringRef.current = true;
-          for (const p of saved) spawnPin(map, mapboxgl, p.lng, p.lat, p.label ?? '', p.id);
+          for (const p of saved) spawnPin(map, mapboxgl, p.lng, p.lat, p.label ?? '', p.id, false, { radius: p.radius });
           isRestoringRef.current = false;
         } else {
           spawnPin(map, mapboxgl, initLng, initLat, (destinationLabel ?? '').split(',')[0], 'default');
@@ -518,6 +683,7 @@ export function GeoMap({
             const features = map.queryRenderedFeatures(e.point, { layers: CLICKABLE_POI_LAYERS });
             if (features.length === 0) {
               setOpenPin(null);
+              clearTransientPin();
               onBackgroundClick?.();
               return;
             }
@@ -540,8 +706,10 @@ export function GeoMap({
             map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
           }
         } else {
-          map.on('click', () => { setOpenPin(null); onBackgroundClick?.(); });
+          map.on('click', () => { setOpenPin(null); clearTransientPin(); onBackgroundClick?.(); });
         }
+
+        setInteractiveReady(true);
       });
 
       mapRef.current = map;
@@ -553,6 +721,10 @@ export function GeoMap({
       mapRef.current = null;
       pinsRef.current = [];
       activePinIdRef.current = null;
+      transientPinIdRef.current = null;
+      routeMarkersRef.current = [];
+      hotelMarkersRef.current = [];
+      setInteractiveReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dockMode, hasCoords]);
@@ -568,6 +740,146 @@ export function GeoMap({
     if (dockMode) return;
     mapRef.current?.setStyle(isDark ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/streets-v12');
   }, [dockMode, isDark]);
+
+  // setStyle (theme) wipes added sources/layers — bump an epoch when the new
+  // style loads so the circle/route sync effects below re-add them.
+  useEffect(() => {
+    if (dockMode) return;
+    const map = mapRef.current;
+    if (!map || !interactiveReady) return;
+    const onStyle = () => setStyleEpoch((n) => n + 1);
+    map.on('style.load', onStyle);
+    return () => map.off('style.load', onStyle);
+  }, [dockMode, interactiveReady]);
+
+  // ── Saved-pin radius circles ────────────────────────────────────────────
+  useEffect(() => {
+    if (dockMode) return;
+    const map = mapRef.current;
+    if (!map || !interactiveReady || !map.isStyleLoaded()) return;
+
+    const saved = pinsRef.current.filter((p) => !p.transient && p.radius != null);
+    const wanted = new Set(saved.map((p) => `pin-circle-${p.id}`));
+
+    for (const srcId of circleSourceIdsRef.current) {
+      if (wanted.has(srcId)) continue;
+      if (map.getLayer(`${srcId}-fill`)) map.removeLayer(`${srcId}-fill`);
+      if (map.getLayer(`${srcId}-line`)) map.removeLayer(`${srcId}-line`);
+      if (map.getSource(srcId)) map.removeSource(srcId);
+    }
+
+    for (const p of saved) {
+      const srcId = `pin-circle-${p.id}`;
+      const data = circlePolygon([p.lng, p.lat], p.radius!);
+      const existing = map.getSource(srcId);
+      if (existing) {
+        existing.setData(data);
+      } else {
+        map.addSource(srcId, { type: 'geojson', data });
+        map.addLayer({ id: `${srcId}-fill`, type: 'fill', source: srcId, paint: { 'fill-color': '#84CC16', 'fill-opacity': 0.12 } });
+        map.addLayer({ id: `${srcId}-line`, type: 'line', source: srcId, paint: { 'line-color': '#84CC16', 'line-width': 1.5, 'line-opacity': 0.6 } });
+      }
+    }
+    circleSourceIdsRef.current = [...wanted];
+  }, [dockMode, interactiveReady, interactivePins, styleEpoch]);
+
+  // ── Per-day itinerary route (line + numbered stop markers) ───────────────
+  useEffect(() => {
+    if (dockMode) return;
+    const map = mapRef.current;
+    if (!map || !interactiveReady) return;
+
+    let cancelled = false;
+    (async () => {
+      const mapboxgl = (await import('mapbox-gl')).default;
+      if (cancelled || mapRef.current !== map) return;
+
+      for (const m of routeMarkersRef.current) m.remove();
+      routeMarkersRef.current = [];
+      if (map.getLayer('day-route-line')) map.removeLayer('day-route-line');
+      if (map.getSource('day-route')) map.removeSource('day-route');
+
+      const stops = routeStops ?? [];
+      if (stops.length < 2) { lastFitKeyRef.current = ''; return; }
+
+      if (routeGeometry && map.isStyleLoaded()) {
+        map.addSource('day-route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: routeGeometry } });
+        map.addLayer({
+          id: 'day-route-line', type: 'line', source: 'day-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': isDark ? '#7DC48A' : '#2D7A3A', 'line-width': 4, 'line-opacity': 0.85 },
+        });
+      }
+
+      for (const s of stops) {
+        const el = document.createElement('div');
+        el.style.cssText = ROUTE_MARKER_CSS;
+        el.textContent = String(s.index);
+        el.title = s.label;
+        routeMarkersRef.current.push(new mapboxgl.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(map));
+      }
+
+      // Fit the whole day into view only when the stop set changes (not on theme).
+      const key = stops.map((s) => `${s.id}:${s.lng.toFixed(4)},${s.lat.toFixed(4)}`).join('|');
+      if (key !== lastFitKeyRef.current) {
+        const b = new mapboxgl.LngLatBounds();
+        for (const s of stops) b.extend([s.lng, s.lat]);
+        map.fitBounds(b, { padding: 80, maxZoom: 15, duration: 500 });
+        lastFitKeyRef.current = key;
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [dockMode, interactiveReady, routeStops, routeGeometry, isDark, styleEpoch]);
+
+  // ── Highlighted hotel markers (Hotel mode) ───────────────────────────────
+  // Key on a stable string (ids), not the array, so the deps length never varies.
+  const hotelMarkerKey = (searchMode === 'hotel' ? (hotelMarkers ?? []) : [])
+    .map((h) => h.id).join('|');
+  useEffect(() => {
+    if (dockMode) return;
+    const map = mapRef.current;
+    if (!map || !interactiveReady) return;
+
+    let cancelled = false;
+    (async () => {
+      const mapboxgl = (await import('mapbox-gl')).default;
+      if (cancelled || mapRef.current !== map) return;
+
+      for (const m of hotelMarkersRef.current) m.remove();
+      hotelMarkersRef.current = [];
+
+      const markers = searchMode === 'hotel' ? (hotelMarkers ?? []) : [];
+      if (markers.length === 0) { lastHotelFitKeyRef.current = ''; return; }
+
+      for (const h of markers) {
+        const el = document.createElement('div');
+        el.style.cssText = h.id === highlightedHotelId ? HOTEL_MARKER_ACTIVE_CSS : HOTEL_MARKER_CSS;
+        el.title = h.label;
+        el.textContent = h.price ? h.price : '🏨';
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onHotelMarkerClickRef.current?.(h.id);
+        });
+        const marker = new mapboxgl.Marker({ element: el, offset: [0, h.id === highlightedHotelId ? -2 : 0] }).setLngLat([h.lng, h.lat]).addTo(map);
+        if (h.id === highlightedHotelId) el.style.zIndex = '10';
+        hotelMarkersRef.current.push(marker);
+      }
+
+      // Bring the highlighted hotels into view when the set changes.
+      const key = markers.map((h) => h.id).join('|');
+      if (key !== lastHotelFitKeyRef.current) {
+        const b = new mapboxgl.LngLatBounds();
+        for (const h of markers) b.extend([h.lng, h.lat]);
+        map.fitBounds(b, { padding: 70, maxZoom: 15, duration: 500 });
+        lastHotelFitKeyRef.current = key;
+      }
+    })();
+
+    return () => { cancelled = true; };
+    // hotelMarkers is read via hotelMarkerKey (its id signature); highlightedHotelId restyles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dockMode, interactiveReady, searchMode, hotelMarkerKey, highlightedHotelId]);
 
   useEffect(() => {
     if (dockMode || !enableSearch) return;
@@ -629,7 +941,18 @@ export function GeoMap({
     </button>
   );
 
-  const openPinCard = openPin && renderPinCard ? renderPinCard(openPin) : null;
+  const openInternalPin = openPin ? interactivePins.find((p) => p.id === openPin.id) : undefined;
+  const pinCardActions: PinCardActions = {
+    isSaved: !!openInternalPin && !openInternalPin.transient,
+    radius: openInternalPin?.radius ?? DEFAULT_PIN_RADIUS,
+    savePin: () => { if (openPin) savePin(openPin.id); },
+    removePin: () => { if (openPin) { removePin(openPin.id); setOpenPin(null); } },
+    setRadius: (m: number) => { if (openPin) setPinRadius(openPin.id, m); },
+  };
+  // The action callbacks only read refs when invoked from the card's event
+  // handlers (never during render), so this is safe.
+  // eslint-disable-next-line react-hooks/refs
+  const openPinCard = openPin && renderPinCard ? renderPinCard(openPin, pinCardActions) : null;
 
   const cardOverlay = (
     <div
@@ -733,6 +1056,21 @@ export function GeoMap({
           ref={searchBoxRef}
           className={`shrink-0 border-b ${borderCls} transition-all duration-300 ${minimized ? 'h-0 overflow-hidden border-b-0' : 'relative'}`}
         >
+          {enableHotelSearch && (
+            <div className={`flex items-center gap-1 px-3 pt-2 ${isDark ? 'bg-gph-dark-bg' : 'bg-white'}`}>
+              {(['place', 'hotel'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => switchSearchMode(m)}
+                  aria-pressed={searchMode === m}
+                  className={`${pillBase} ${searchMode === m ? pillOn : pillIdle}`}
+                >
+                  {m === 'place' ? 'Place' : 'Hotel'}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={`flex items-center gap-2 px-3 ${isDark ? 'bg-gph-dark-bg' : 'bg-white'}`}>
             {searchLoading ? (
               <svg className={`w-4 h-4 shrink-0 animate-spin ${mutedText}`} fill="none" viewBox="0 0 24 24">
@@ -749,7 +1087,7 @@ export function GeoMap({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') { setSearchQuery(''); setSearchResults([]); } }}
-              placeholder="Search location to add pin…"
+              placeholder={searchMode === 'hotel' ? 'Search a hotel or area…' : 'Search a place to add…'}
               disabled={!hasCoords}
               className={`flex-1 py-2.5 text-sm bg-transparent outline-none disabled:opacity-40 ${isDark
                 ? 'text-gph-dark-ink placeholder:text-gph-dark-muted'
@@ -798,7 +1136,7 @@ export function GeoMap({
       {showPinTabs && (
         <div className={`shrink-0 border-b ${borderCls} transition-all duration-300 ${minimized ? 'h-0 overflow-hidden border-b-0' : ''}`}>
           <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto">
-            {interactivePins.map((pin) => (
+            {interactivePins.filter((p) => !p.transient).map((pin) => (
               <div key={pin.id} className="flex items-center gap-0.5 shrink-0">
                 <button
                   onClick={() => activatePin(pin.id)}

@@ -99,6 +99,31 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
   });
 
+  test('the map search offers a Place / Hotel toggle that switches the input', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+
+    const hotelToggle = page.getByRole('button', { name: /^Hotel$/ });
+    await hotelToggle.waitFor({ state: 'visible', timeout: 15_000 });
+
+    // Place mode is the default.
+    await expect(page.getByPlaceholder(/search a place to add/i)).toBeVisible();
+
+    await hotelToggle.click();
+    await expect(page.getByPlaceholder(/search a hotel or area/i)).toBeVisible();
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+
+    await expect(page.getByRole('button', { name: /^Off$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Day 1$/ })).toBeVisible();
+  });
+
   test('scheduling a thing-to-do onto a day moves it out of the Things to Do pool', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
     await page.goto(tripUrl!);
