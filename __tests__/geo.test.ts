@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  circlePolygon, clampPinRadius,
+  circlePolygon, clampPinRadius, haversineKm,
   DEFAULT_PIN_RADIUS, MIN_PIN_RADIUS, MAX_PIN_RADIUS,
 } from '@/lib/geo';
 
@@ -50,5 +50,27 @@ describe('clampPinRadius', () => {
   it('the default radius sits inside the allowed range', () => {
     expect(DEFAULT_PIN_RADIUS).toBeGreaterThanOrEqual(MIN_PIN_RADIUS);
     expect(DEFAULT_PIN_RADIUS).toBeLessThanOrEqual(MAX_PIN_RADIUS);
+  });
+});
+
+describe('haversineKm', () => {
+  it('is zero for identical points', () => {
+    expect(haversineKm([139.7, 35.68], [139.7, 35.68])).toBeCloseTo(0, 5);
+  });
+
+  it('matches a known distance (Tokyo → Osaka ≈ 400 km)', () => {
+    const km = haversineKm([139.6917, 35.6895], [135.5023, 34.6937]);
+    expect(km).toBeGreaterThan(390);
+    expect(km).toBeLessThan(410);
+  });
+
+  it('is symmetric', () => {
+    const a: [number, number] = [139.70, 35.68];
+    const b: [number, number] = [139.76, 35.71];
+    expect(haversineKm(a, b)).toBeCloseTo(haversineKm(b, a), 10);
+  });
+
+  it('≈ 1.11 km per 0.01° of latitude', () => {
+    expect(haversineKm([0, 0], [0, 0.01])).toBeCloseTo(1.11, 1);
   });
 });

@@ -5,7 +5,7 @@ import { trpc } from '@/lib/trpc-client';
 import { MapLoading } from '@/components/ui/loading/MapLoading';
 import { UnavailableBanner } from '@/components/ui/UnavailableBanner';
 import { useMapUnavailable } from '@/hooks/useLocationUnavailable';
-import { circlePolygon, clampPinRadius, DEFAULT_PIN_RADIUS } from '@/lib/geo';
+import { circlePolygon, clampPinRadius, DEFAULT_PIN_RADIUS, haversineKm } from '@/lib/geo';
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_API_KEY ?? '';
 
@@ -75,16 +75,13 @@ interface GeoMapProps {
   minimized?: boolean;
   onToggleMinimize?: () => void;
 
-  // Unified hotel search (Place | Hotel toggle on the search box)
-  enableHotelSearch?: boolean;
-  onHotelSearchSelect?: (loc: { label: string; lng: number; lat: number }) => void;
-  // Switching to Hotel mode searches the current area (active pin, else destination).
-  onEnterHotelMode?: (center: { label: string; lng: number; lat: number }) => void;
-  onSearchModeChange?: (mode: 'place' | 'hotel') => void;
-  // Hotels to highlight on the map while in Hotel mode.
+  // Hotels to highlight on the map (shown alongside place pins).
   hotelMarkers?: HotelMarker[];
   onHotelMarkerClick?: (id: string) => void;
   highlightedHotelId?: string | null;
+  // Fires (debounced) when the user pans/zooms, so hotels can be re-searched
+  // for the new viewport. radiusKm spans the centre to the viewport edge.
+  onViewportSearch?: (center: { lng: number; lat: number }, radiusKm: number) => void;
 
   // Per-day itinerary route overlay (one day at a time)
   routeStops?: RouteStop[];
@@ -185,8 +182,7 @@ export function GeoMap({
   lat, lng, destinationLabel, borderCls = '', enableSearch, enablePoiPopup,
   showPinTabs, draggableMarkers, initialPins, onPinsChange,
   header, minimized = false, onToggleMinimize,
-  enableHotelSearch, onHotelSearchSelect, onEnterHotelMode, onSearchModeChange,
-  hotelMarkers, onHotelMarkerClick, highlightedHotelId,
+  hotelMarkers, onHotelMarkerClick, highlightedHotelId, onViewportSearch,
   routeStops, routeGeometry,
 }: GeoMapProps) {
   const dockMode = pins !== undefined;
@@ -416,7 +412,6 @@ export function GeoMap({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodingFeature[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchMode, setSearchMode] = useState<'place' | 'hotel'>('place');
   const [mapHovered, setMapHovered] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const transientPinIdRef = useRef<string | null>(null);
@@ -425,10 +420,15 @@ export function GeoMap({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hotelMarkersRef = useRef<any[]>([]);
   const onHotelMarkerClickRef = useRef(onHotelMarkerClick);
-  useEffect(() => { onHotelMarkerClickRef.current = onHotelMarkerClick; });
+  const onViewportSearchRef = useRef(onViewportSearch);
+  const viewportDebRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    onHotelMarkerClickRef.current = onHotelMarkerClick;
+    onViewportSearchRef.current = onViewportSearch;
+  });
   const circleSourceIdsRef = useRef<string[]>([]);
   const lastFitKeyRef = useRef<string>('');
-  const lastHotelFitKeyRef = useRef<string>('');
+  const didHotelFitRef = useRef(false);
   const [styleEpoch, setStyleEpoch] = useState(0);
 
   const hasCoords = !dockMode && lat != null && lng != null && (lat !== 0 || lng !== 0);
@@ -608,19 +608,6 @@ export function GeoMap({
     }
   }
 
-  function switchSearchMode(mode: 'place' | 'hotel') {
-    setSearchMode(mode);
-    setSearchResults([]);
-    onSearchModeChange?.(mode);
-    if (mode !== 'hotel') return;
-    // Highlight hotels for the current area: the active saved pin, else the destination.
-    const active = pinsRef.current.find((p) => p.id === activePinIdRef.current && !p.transient);
-    const center = active
-      ? { label: active.label, lng: active.lng, lat: active.lat }
-      : { label: destinationLabel ?? '', lng: lng ?? 0, lat: lat ?? 0 };
-    if (center.lng !== 0 || center.lat !== 0) onEnterHotelMode?.(center);
-  }
-
   function handleSearchSelect(feature: GeocodingFeature) {
     const map = mapRef.current;
     if (!map) return;
@@ -629,16 +616,8 @@ export function GeoMap({
     setSearchQuery('');
     setSearchResults([]);
 
-    if (searchMode === 'hotel') {
-      // Hotel mode hands the location to the page, which runs stays.search and
-      // shows the result + points comparison in the Lodging section. No map pin.
-      map.flyTo({ center: [fLng, fLat], zoom: 13, duration: 600 });
-      onHotelSearchSelect?.({ label, lng: fLng, lat: fLat });
-      return;
-    }
-
-    // Place mode: fly there and open a transient preview card for a quick add —
-    // the pin is NOT saved to the trip unless the user explicitly saves it.
+    // Fly there and open a transient preview card for a quick add — the pin is NOT
+    // saved to the trip unless the user explicitly saves it.
     map.flyTo({ center: [fLng, fLat], zoom: 14, duration: 600 });
     import('mapbox-gl').then(({ default: mapboxgl }) =>
       spawnPin(map, mapboxgl, fLng, fLat, label, undefined, true, { transient: true }));
@@ -709,6 +688,19 @@ export function GeoMap({
           map.on('click', () => { setOpenPin(null); clearTransientPin(); onBackgroundClick?.(); });
         }
 
+        // Re-search hotels for the viewport after the user pans/zooms (debounced).
+        map.on('moveend', () => {
+          if (!onViewportSearchRef.current) return;
+          if (viewportDebRef.current) clearTimeout(viewportDebRef.current);
+          viewportDebRef.current = setTimeout(() => {
+            const c = map.getCenter();
+            const b = map.getBounds();
+            const ne = b.getNorthEast();
+            const radiusKm = haversineKm([c.lng, c.lat], [ne.lng, ne.lat]);
+            onViewportSearchRef.current?.({ lng: c.lng, lat: c.lat }, radiusKm);
+          }, 600);
+        });
+
         setInteractiveReady(true);
       });
 
@@ -724,6 +716,8 @@ export function GeoMap({
       transientPinIdRef.current = null;
       routeMarkersRef.current = [];
       hotelMarkersRef.current = [];
+      didHotelFitRef.current = false;
+      if (viewportDebRef.current) clearTimeout(viewportDebRef.current);
       setInteractiveReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -832,10 +826,9 @@ export function GeoMap({
     return () => { cancelled = true; };
   }, [dockMode, interactiveReady, routeStops, routeGeometry, isDark, styleEpoch]);
 
-  // ── Highlighted hotel markers (Hotel mode) ───────────────────────────────
+  // ── Highlighted hotel markers (shown alongside place pins) ────────────────
   // Key on a stable string (ids), not the array, so the deps length never varies.
-  const hotelMarkerKey = (searchMode === 'hotel' ? (hotelMarkers ?? []) : [])
-    .map((h) => h.id).join('|');
+  const hotelMarkerKey = (hotelMarkers ?? []).map((h) => h.id).join('|');
   useEffect(() => {
     if (dockMode) return;
     const map = mapRef.current;
@@ -849,8 +842,8 @@ export function GeoMap({
       for (const m of hotelMarkersRef.current) m.remove();
       hotelMarkersRef.current = [];
 
-      const markers = searchMode === 'hotel' ? (hotelMarkers ?? []) : [];
-      if (markers.length === 0) { lastHotelFitKeyRef.current = ''; return; }
+      const markers = hotelMarkers ?? [];
+      if (markers.length === 0) return;
 
       for (const h of markers) {
         const el = document.createElement('div');
@@ -866,20 +859,22 @@ export function GeoMap({
         hotelMarkersRef.current.push(marker);
       }
 
-      // Bring the highlighted hotels into view when the set changes.
-      const key = markers.map((h) => h.id).join('|');
-      if (key !== lastHotelFitKeyRef.current) {
+      // Bring the hotels into view once, the first time they load — otherwise
+      // they sit off-screen around a destination-centred view. Include the saved
+      // pins so nothing the user placed is pushed out of frame.
+      if (!didHotelFitRef.current) {
         const b = new mapboxgl.LngLatBounds();
         for (const h of markers) b.extend([h.lng, h.lat]);
-        map.fitBounds(b, { padding: 70, maxZoom: 15, duration: 500 });
-        lastHotelFitKeyRef.current = key;
+        for (const p of pinsRef.current) if (!p.transient) b.extend([p.lng, p.lat]);
+        map.fitBounds(b, { padding: 60, maxZoom: 15, duration: 500 });
+        didHotelFitRef.current = true;
       }
     })();
 
     return () => { cancelled = true; };
     // hotelMarkers is read via hotelMarkerKey (its id signature); highlightedHotelId restyles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dockMode, interactiveReady, searchMode, hotelMarkerKey, highlightedHotelId]);
+  }, [dockMode, interactiveReady, hotelMarkerKey, highlightedHotelId]);
 
   useEffect(() => {
     if (dockMode || !enableSearch) return;
@@ -1056,21 +1051,6 @@ export function GeoMap({
           ref={searchBoxRef}
           className={`shrink-0 border-b ${borderCls} transition-all duration-300 ${minimized ? 'h-0 overflow-hidden border-b-0' : 'relative'}`}
         >
-          {enableHotelSearch && (
-            <div className={`flex items-center gap-1 px-3 pt-2 ${isDark ? 'bg-gph-dark-bg' : 'bg-white'}`}>
-              {(['place', 'hotel'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => switchSearchMode(m)}
-                  aria-pressed={searchMode === m}
-                  className={`${pillBase} ${searchMode === m ? pillOn : pillIdle}`}
-                >
-                  {m === 'place' ? 'Place' : 'Hotel'}
-                </button>
-              ))}
-            </div>
-          )}
           <div className={`flex items-center gap-2 px-3 ${isDark ? 'bg-gph-dark-bg' : 'bg-white'}`}>
             {searchLoading ? (
               <svg className={`w-4 h-4 shrink-0 animate-spin ${mutedText}`} fill="none" viewBox="0 0 24 24">
@@ -1087,7 +1067,7 @@ export function GeoMap({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') { setSearchQuery(''); setSearchResults([]); } }}
-              placeholder={searchMode === 'hotel' ? 'Search a hotel or area…' : 'Search a place to add…'}
+              placeholder="Search a place to add…"
               disabled={!hasCoords}
               className={`flex-1 py-2.5 text-sm bg-transparent outline-none disabled:opacity-40 ${isDark
                 ? 'text-gph-dark-ink placeholder:text-gph-dark-muted'

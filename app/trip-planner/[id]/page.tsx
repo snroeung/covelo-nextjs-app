@@ -13,6 +13,7 @@ import { useTrips } from '@/hooks/useTrips';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
+import { MapHotelCard } from '@/components/hotels/MapHotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
@@ -207,22 +208,52 @@ export default function TripDetailPage() {
   // Map expanded overlay
   const [mapExpanded, setMapExpanded] = useState(false);
 
-  // ── Unified map hotel search (Hotel mode on the map search box) ──────────
+  // ── Hotels on the map — searched for the destination area, shown as pins
+  //    alongside the place pins on both the inline and expanded maps. ────────
   type HotelSearchVars = {
     latitude: number; longitude: number; radius: number;
     checkInDate: string; checkOutDate: string; rooms: number;
     guests: ({ type: 'adult' } | { type: 'child'; age: number })[];
   };
-  const [hotelSearch, setHotelSearch] = useState<HotelSearchVars | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [hotelDetail, setHotelDetail] = useState<any | null>(null);
-  const autoOpenedRef = useRef<string | null>(null);
-  // Entering Hotel mode just highlights area hotels; a typed hotel pops the compare popup.
-  const [hotelAutoOpen, setHotelAutoOpen] = useState(false);
-  // Whether the map is currently in Hotel mode (drives the expanded-map results panel).
-  const [mapHotelMode, setMapHotelMode] = useState(false);
   // The hotel hovered/selected in the results panel — emphasised on the map.
   const [highlightedHotelId, setHighlightedHotelId] = useState<string | null>(null);
+
+  // Guests derived from the trip's travellers — shared by every hotel search.
+  const hotelGuests: HotelSearchVars['guests'] = useMemo(() => [
+    ...Array.from({ length: Math.max(1, trip?.travelers.adults ?? 1) }, () => ({ type: 'adult' as const })),
+    ...Array.from({ length: trip?.travelers.children ?? 0 }, () => ({ type: 'child' as const, age: 8 })),
+  ], [trip?.travelers.adults, trip?.travelers.children]);
+
+  // The destination-area search runs first; once the user pans/zooms the map the
+  // viewport search takes over so results follow the window they're looking at.
+  const destinationSearch: HotelSearchVars | null = useMemo(() => {
+    if (!trip || trip.destination_lat == null || trip.destination_lng == null) return null;
+    return {
+      latitude: trip.destination_lat, longitude: trip.destination_lng, radius: 5,
+      checkInDate: trip.start_date, checkOutDate: trip.end_date, rooms: 1, guests: hotelGuests,
+    };
+    // Keyed on the specific trip fields used, not the trip object (unstable reference).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trip?.destination_lat, trip?.destination_lng, trip?.start_date, trip?.end_date, hotelGuests]);
+
+  const [viewportSearch, setViewportSearch] = useState<HotelSearchVars | null>(null);
+  const hotelSearch = viewportSearch ?? destinationSearch;
+
+  function handleViewportSearch(center: { lng: number; lat: number }, radiusKm: number) {
+    if (!trip) return;
+    const round = (n: number) => Math.round(n * 1000) / 1000; // ~110 m, dedupes tiny pans
+    setViewportSearch({
+      latitude: round(center.lat),
+      longitude: round(center.lng),
+      radius: Math.min(50, Math.max(2, Math.round(radiusKm))),
+      checkInDate: trip.start_date,
+      checkOutDate: trip.end_date,
+      rooms: 1,
+      guests: hotelGuests,
+    });
+  }
 
   const hotelSearchQuery = useQuery({
     queryKey: ['trip.stays.search', hotelSearch],
@@ -237,34 +268,10 @@ export default function TripDetailPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hotelResults: any[] = useMemo(() => hotelSearchQuery.data ?? [], [hotelSearchQuery.data]);
 
-  function runHotelSearch(loc: { label: string; lng: number; lat: number }, autoOpen: boolean) {
-    if (!trip) return;
-    const guests: HotelSearchVars['guests'] = [
-      ...Array.from({ length: Math.max(1, trip.travelers.adults) }, () => ({ type: 'adult' as const })),
-      ...Array.from({ length: trip.travelers.children }, () => ({ type: 'child' as const, age: 8 })),
-    ];
-    autoOpenedRef.current = null;
-    setHotelAutoOpen(autoOpen);
-    setHotelSearch({
-      latitude: loc.lat,
-      longitude: loc.lng,
-      radius: 5,
-      checkInDate: trip.start_date,
-      checkOutDate: trip.end_date,
-      rooms: 1,
-      guests,
-    });
-    hotelsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  // Typing a specific hotel → pop its compare popup. Toggling Hotel mode → just highlight the area.
-  const handleHotelSearchSelect = (loc: { label: string; lng: number; lat: number }) => runHotelSearch(loc, true);
-  const handleEnterHotelMode = (center: { label: string; lng: number; lat: number }) => runHotelSearch(center, false);
-
-  // Hotels to highlight on the map while in Hotel mode.
   const hotelMarkers: HotelMarker[] = useMemo(() => hotelResults
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .filter((sr: any) => sr.accommodation?.location?.geographic_coordinates)
-    .slice(0, 20)
+    // Every hotel in the results panel gets a pin — no cap, so list and map match 1:1.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .map((sr: any) => {
       const acc = sr.accommodation;
@@ -286,15 +293,6 @@ export default function TripDetailPage() {
     const sr = hotelResults.find((r: any) => (r.accommodation?.id ?? r.id) === id);
     if (sr) setHotelDetail(sr);
   };
-
-  // Auto-open the points-comparison popup for the top match — only for a typed hotel search.
-  useEffect(() => {
-    if (!hotelAutoOpen || hotelSearching || !hotelSearch || hotelResults.length === 0) return;
-    const key = JSON.stringify(hotelSearch);
-    if (autoOpenedRef.current === key) return;
-    autoOpenedRef.current = key;
-    setHotelDetail(hotelResults[0]);
-  }, [hotelAutoOpen, hotelSearching, hotelSearch, hotelResults]);
 
   // ── Per-day route on the map (one day at a time) ─────────────────────────
   const [routeDay, setRouteDay] = useState<string | null>(null);
@@ -1329,13 +1327,10 @@ export default function TripDetailPage() {
                 draggableMarkers
                 renderPinCard={renderTripPinCard}
                 zoomControls="hover-buttons"
-                enableHotelSearch
-                onHotelSearchSelect={handleHotelSearchSelect}
-                onEnterHotelMode={handleEnterHotelMode}
-                onSearchModeChange={(m) => setMapHotelMode(m === 'hotel')}
                 hotelMarkers={hotelMarkers}
                 onHotelMarkerClick={handleHotelMarkerClick}
                 highlightedHotelId={highlightedHotelId}
+                onViewportSearch={handleViewportSearch}
                 routeStops={routeStops}
                 routeGeometry={routeGeometry}
                 initialPins={trip.pins ?? []}
@@ -1372,7 +1367,7 @@ export default function TripDetailPage() {
               </div>
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
-                {mapHotelMode && (
+                {hotelSearch && (
                   <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
@@ -1392,37 +1387,16 @@ export default function TripDetailPage() {
                           const accId: string = sr.accommodation?.id ?? sr.id;
                           const saved = hotels.some((h) => h.item_id === accId);
                           return (
-                            <div
+                            <MapHotelCard
                               key={sr.id}
-                              onMouseEnter={() => setHighlightedHotelId(accId)}
-                              onMouseLeave={() => setHighlightedHotelId((cur) => (cur === accId ? null : cur))}
-                              className={`shrink-0 rounded-xl border overflow-hidden transition-colors ${
-                                highlightedHotelId === accId
-                                  ? 'border-lime-500'
-                                  : isDark ? 'border-gph-dark-line' : 'border-gray-200'
-                              }`}
-                            >
-                              <div className="p-3">
-                                <HotelCard searchResult={sr} defaultCollapsed onOpenDetail={setHotelDetail} />
-                              </div>
-                              <div className={`flex items-center justify-between px-3 py-2.5 border-t ${dividerCls}`}>
-                                <button
-                                  type="button"
-                                  onClick={() => setHotelDetail(sr)}
-                                  className="text-xs font-semibold text-lime-600 hover:text-lime-500 transition-colors"
-                                >
-                                  Compare points →
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={saved}
-                                  onClick={() => addBookmark({ type: 'hotel', title: sr.accommodation?.name ?? 'Hotel', data: sr, item_id: accId })}
-                                  className={btn('value', 'md', 'text-xs! disabled:opacity-60')}
-                                >
-                                  {saved ? 'Added ✓' : 'Add to trip'}
-                                </button>
-                              </div>
-                            </div>
+                              searchResult={sr}
+                              active={highlightedHotelId === accId}
+                              saved={saved}
+                              onOpen={() => setHotelDetail(sr)}
+                              onAdd={() => addBookmark({ type: 'hotel', title: sr.accommodation?.name ?? 'Hotel', data: sr, item_id: accId })}
+                              onHoverStart={() => setHighlightedHotelId(accId)}
+                              onHoverEnd={() => setHighlightedHotelId((cur) => (cur === accId ? null : cur))}
+                            />
                           );
                         })
                       )}
@@ -1447,13 +1421,10 @@ export default function TripDetailPage() {
                     draggableMarkers
                     renderPinCard={renderTripPinCard}
                     zoomControls="hover-buttons"
-                    enableHotelSearch
-                    onHotelSearchSelect={handleHotelSearchSelect}
-                    onEnterHotelMode={handleEnterHotelMode}
-                    onSearchModeChange={(m) => setMapHotelMode(m === 'hotel')}
                     hotelMarkers={hotelMarkers}
                     onHotelMarkerClick={handleHotelMarkerClick}
                     highlightedHotelId={highlightedHotelId}
+                    onViewportSearch={handleViewportSearch}
                     routeStops={routeStops}
                     routeGeometry={routeGeometry}
                     initialPins={trip.pins ?? []}
