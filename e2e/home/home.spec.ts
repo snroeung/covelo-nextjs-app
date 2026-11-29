@@ -57,6 +57,20 @@ test.describe('Home — / (signed out)', () => {
     await next.click();
   });
 
+  test('no scroll-snap on a mobile viewport, snap on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
+      .toBe('');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
+      .toContain('y');
+  });
+
   test('the account CTA navigates to the auth page', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
