@@ -76,6 +76,20 @@ export interface Trip {
   created_at: string;  // ISO timestamp
 }
 
+// ─── Archive status ───────────────────────────────────────────────────────────
+
+/**
+ * A trip is archived once its end date has passed. The trip stays active
+ * through the whole of its end date (boundary is inclusive): only when today
+ * (at local midnight) is strictly after end_date is it archived.
+ */
+export function isTripArchived(trip: Pick<Trip, 'end_date'>, now: Date = new Date()): boolean {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const end = new Date(trip.end_date + 'T00:00:00');
+  return end < today;
+}
+
 // ─── localStorage helpers (used when the user is not signed in) ───────────────
 
 const STORAGE_KEY    = 'covelo_trips';

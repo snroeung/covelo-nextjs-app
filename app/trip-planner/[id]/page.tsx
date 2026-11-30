@@ -2,6 +2,8 @@
 
 import { btn } from '@/components/ui/button';
 import Link from 'next/link';
+import Image from 'next/image';
+import { TRIP_ASSETS } from '@/lib/tripAssets';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -15,6 +17,7 @@ import { GeoMap, type GeoPin } from '@/components/hotels/GeoMap';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
 import type { GuestsValue } from '@/components/inputs/GuestsDropdown';
 import type { Trip, TripTravelers } from '@/lib/trips';
+import { isTripArchived } from '@/lib/trips';
 import { trpc } from '@/lib/trpc-client';
 import { useToday } from '@/hooks/useToday';
 import { laterDate } from '@/lib/dates';
@@ -230,12 +233,33 @@ export default function TripDetailPage() {
   }
 
   // Drag state
-  const [dragState, setDragState] = useState<{ sourceDate: string; activityId: string; sourceIndex: number } | null>(null);
+  // sourceDate === null ⇒ dragged from the unscheduled "Things to Do" pool.
+  const [dragState, setDragState] = useState<{ sourceDate: string | null; activityId: string; sourceIndex: number } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ date: string; index: number } | null>(null);
+  // "Added to trip" animation: the new activity id gets a landed-ring, and a
+  // badge flies up from the Add button's on-screen position.
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [flyFrom, setFlyFrom] = useState<{ x: number; y: number; key: number } | null>(null);
+  // Per-pin "Add to trip" button state while the activity + its photo save.
+  const [addingPinId, setAddingPinId] = useState<string | null>(null);
+  const [addedPinId, setAddedPinId] = useState<string | null>(null);
+  function playAddedAnimation(activityId: string, origin: { x: number; y: number }) {
+    setJustAddedId(activityId);
+    setFlyFrom({ ...origin, key: Date.now() });
+    window.setTimeout(() => setFlyFrom(null), 900);
+    window.setTimeout(() => setJustAddedId((cur) => (cur === activityId ? null : cur)), 1600);
+  }
   function handleDrop(targetDate: string, targetIndex: number) {
     if (!dragState || !trip) return;
     const { sourceDate, activityId, sourceIndex } = dragState;
-    if (sourceDate === targetDate) {
+    if (sourceDate === null) {
+      // From the pool → schedule onto the day, then remove from the pool (move-out).
+      const activity = (trip.activities ?? []).find((a) => a.id === activityId);
+      if (activity) {
+        assignActivityToDay(trip.id, targetDate, activity);
+        removeActivity(trip.id, activityId);
+      }
+    } else if (sourceDate === targetDate) {
       if (targetIndex !== sourceIndex && targetIndex !== sourceIndex + 1)
         reorderActivityInDay(trip.id, sourceDate, sourceIndex, targetIndex);
     } else {
@@ -404,21 +428,45 @@ export default function TripDetailPage() {
 
           <button
             type="button"
-            onClick={() => {
-              if (!trip) return;
+            disabled={addingPinId === pin.id}
+            onClick={async (e) => {
+              if (!trip || addingPinId === pin.id) return;
+              const rect = e.currentTarget.getBoundingClientRect();
               const name = pin.label || 'Pin';
+              setAddingPinId(pin.id);
               const activityId = addActivity(trip.id, name, storedAddress);
-              if (photoUrl) {
-                patchActivity(trip.id, activityId, { photo_url: photoUrl });
-              } else {
-                trpc.places.getPhoto.query({ name, address: coords }).then((url) => {
+              playAddedAnimation(activityId, { x: rect.left + rect.width / 2, y: rect.top });
+              try {
+                if (photoUrl) {
+                  patchActivity(trip.id, activityId, { photo_url: photoUrl });
+                } else {
+                  const url = await trpc.places.getPhoto.query({ name, address: coords });
                   if (url) patchActivity(trip.id, activityId, { photo_url: url });
-                }).catch(() => {});
+                }
+              } catch {
+                /* photo is best-effort — the activity is already saved */
+              } finally {
+                setAddingPinId((cur) => (cur === pin.id ? null : cur));
+                setAddedPinId(pin.id);
+                window.setTimeout(() => setAddedPinId((cur) => (cur === pin.id ? null : cur)), 1400);
               }
             }}
-            className={btn('value', 'md', 'w-full text-xs!')}
+            className={btn('value', 'md', 'w-full text-xs! disabled:opacity-100')}
           >
-            Add to trip
+            {addingPinId === pin.id ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="cv-pxspin" aria-hidden /> Adding…
+              </span>
+            ) : addedPinId === pin.id ? (
+              <span className="inline-flex items-center gap-1.5">
+                <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none" aria-hidden>
+                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Added
+              </span>
+            ) : (
+              'Add to trip'
+            )}
           </button>
         </div>
       </>
@@ -467,6 +515,18 @@ export default function TripDetailPage() {
 
   return (
     <div className={`min-h-screen font-sans ${pageBg}`}>
+      {/* "Added to trip" badge — flies up from the Add button's position */}
+      {flyFrom && (
+        <div
+          key={flyFrom.key}
+          aria-hidden
+          className="cv-flyto pointer-events-none fixed z-[70]"
+          style={{ left: flyFrom.x, top: flyFrom.y }}
+        >
+          <Image src={TRIP_ASSETS.addedCheck} alt="" width={44} height={44} className="drop-shadow-lg" />
+        </div>
+      )}
+
       <NavBar />
 
       <main>
@@ -510,6 +570,11 @@ export default function TripDetailPage() {
               <h1 className={`text-4xl md:text-5xl font-black tracking-tight leading-none ${ink}`}>
                 {trip.title}
               </h1>
+              {isTripArchived(trip) && (
+                <span className={`mt-2.5 shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-mono font-black tracking-widest uppercase border ${muted} ${isDark ? 'border-gph-dark-line' : 'border-gray-300'}`}>
+                  ⌛ Archived
+                </span>
+              )}
               <span className={`mt-3 opacity-0 group-hover:opacity-60 transition-opacity ${muted}`}>
                 <PencilIcon />
               </span>
@@ -713,9 +778,17 @@ export default function TripDetailPage() {
                 {(trip.activities ?? []).map((a) => {
                   const notesKey = a.id;
                   const showNotes = expandedNotes.has(notesKey) || !!a.notes;
+                  const isDraggingThis = dragState?.sourceDate === null && dragState?.activityId === a.id;
                   return (
-                    <div key={a.id} className={`rounded-xl border ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
-                      <div className="flex items-stretch">
+                    <div
+                      key={a.id}
+                      data-testid="todo-activity"
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragState({ sourceDate: null, activityId: a.id, sourceIndex: 0 }); }}
+                      onDragEnd={() => { setDragState(null); setDropTarget(null); }}
+                      className={`rounded-xl border transition-opacity ${isDraggingThis ? 'opacity-40' : ''} ${justAddedId === a.id ? 'cv-landed' : ''} ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}
+                    >
+                      <div className="flex items-stretch cursor-grab active:cursor-grabbing">
                         {a.photo_url ? (
                           // eslint-disable-next-line @next/next/no-img-element -- remote/dynamic photo URL, no remotePatterns configured yet
                           <img src={a.photo_url} alt={a.name} className="w-16 h-16 shrink-0 object-cover rounded-l-xl" />
@@ -724,7 +797,7 @@ export default function TripDetailPage() {
                         )}
                         <div className="flex-1 min-w-0 flex items-center justify-between gap-3 px-4 py-3">
                           <div className="min-w-0">
-                            <p className={`text-sm font-semibold truncate ${ink}`}>{a.name}</p>
+                            <p data-testid="todo-activity-name" className={`text-sm font-semibold truncate ${ink}`}>{a.name}</p>
                             {a.address && <p className={`text-xs mt-0.5 truncate ${muted}`}>{a.address}</p>}
                           </div>
                           <div className="relative shrink-0 activity-menu">
@@ -766,6 +839,7 @@ export default function TripDetailPage() {
                                             onClick={() => {
                                               if (!alreadyAdded) {
                                                 assignActivityToDay(trip.id, date, a);
+                                                removeActivity(trip.id, a.id);
                                                 setOpenMenuId(null);
                                                 setOpenSubmenuId(null);
                                               }
