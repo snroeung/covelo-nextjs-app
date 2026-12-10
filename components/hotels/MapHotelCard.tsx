@@ -135,7 +135,7 @@ export function MapHotelCard({
         <button
           type="button"
           onClick={onOpen}
-          className="text-xs font-semibold text-lime-600 hover:text-lime-500 transition-colors"
+          className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
         >
           Compare points →
         </button>

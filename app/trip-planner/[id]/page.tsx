@@ -11,6 +11,7 @@ import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
 import { useBookmarks } from '@/hooks/useBookmarks';
+import { stayPhaseForDay } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
 import { MapHotelCard } from '@/components/hotels/MapHotelCard';
@@ -122,7 +123,7 @@ function BookedToggle({ booked, onClick, isDark }: { booked: boolean; onClick: (
       onClick={onClick}
       className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[10px] font-mono font-black uppercase tracking-[0.08em] transition-colors ${
         booked
-          ? 'bg-cv-green-500 text-white border border-cv-green-500'
+          ? 'bg-cv-green-800 text-white border border-cv-green-800'
           : isDark
             ? 'text-gph-dark-ink border border-gph-dark-line hover:bg-gph-dark-linesoft'
             : 'text-gray-900 border border-gray-300 hover:bg-gray-50'
@@ -135,7 +136,7 @@ function BookedToggle({ booked, onClick, isDark }: { booked: boolean; onClick: (
       }`}>
         {booked && (
           <svg className="w-2 h-2" viewBox="0 0 8 8" fill="none">
-            <path d="M1.5 4L3 5.5L6.5 2" stroke="#22c55e" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M1.5 4L3 5.5L6.5 2" stroke="#2D7A3A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         )}
       </span>
@@ -202,7 +203,7 @@ export default function TripDetailPage() {
     assignActivityToDay, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
-  const { flights, hotels, add: addBookmark, remove: removeBookmark } = useBookmarks(tripId);
+  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
   const trip: Trip | undefined = trips.find((t) => t.id === tripId);
 
   // Map expanded overlay
@@ -238,6 +239,8 @@ export default function TripDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.destination_lat, trip?.destination_lng, trip?.start_date, trip?.end_date, hotelGuests]);
 
+  // Hotel search on the map is opt-in — it hits the (billed) stays search, so it stays off until asked.
+  const [hotelSearchOn, setHotelSearchOn] = useState(false);
   const [viewportSearch, setViewportSearch] = useState<HotelSearchVars | null>(null);
   const hotelSearch = viewportSearch ?? destinationSearch;
 
@@ -259,14 +262,14 @@ export default function TripDetailPage() {
     queryKey: ['trip.stays.search', hotelSearch],
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     queryFn: () => trpc.stays.search.mutate(hotelSearch!) as Promise<any[]>,
-    enabled: !!hotelSearch,
+    enabled: hotelSearchOn && !!hotelSearch,
     staleTime: 15 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     retry: 1,
   });
-  const hotelSearching = hotelSearchQuery.isFetching;
+  const hotelSearching = hotelSearchOn && hotelSearchQuery.isFetching;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hotelResults: any[] = useMemo(() => hotelSearchQuery.data ?? [], [hotelSearchQuery.data]);
+  const hotelResults: any[] = useMemo(() => (hotelSearchOn ? hotelSearchQuery.data ?? [] : []), [hotelSearchOn, hotelSearchQuery.data]);
 
   const hotelMarkers: HotelMarker[] = useMemo(() => hotelResults
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -321,13 +324,41 @@ export default function TripDetailPage() {
   });
   const routeGeometry: RouteGeometry | null = directionsQuery.data?.geometry ?? null;
 
-  // Booked toggles (local state — persisting to data model is a future enhancement)
+  // Booked flights: local state (persisting is a future enhancement).
   const [bookedFlights, setBookedFlights] = useState<Set<string>>(new Set());
-  const [bookedHotels, setBookedHotels] = useState<Set<string>>(new Set());
   const toggleBookedFlight = (id: string) =>
     setBookedFlights((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toggleBookedHotel = (id: string) =>
-    setBookedHotels((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  // Booked hotels persist on the bookmark with their stay dates, defaulting to the
+  // whole trip; the stay then shows on each itinerary day it covers.
+  const bookedHotelList = hotels.filter((h) => h.booking);
+  function toggleBookedHotel(id: string) {
+    if (!trip) return;
+    const bm = hotels.find((h) => h.id === id);
+    if (!bm) return;
+    updateBookmark(id, {
+      booking: bm.booking ? undefined : { check_in: trip.start_date, check_out: trip.end_date },
+    });
+  }
+  function setHotelBookingDate(id: string, field: 'check_in' | 'check_out', value: string) {
+    const bm = hotels.find((h) => h.id === id);
+    if (!bm?.booking || !value) return;
+    const next = { ...bm.booking, [field]: value };
+    // Keep the range valid: dragging one end past the other pulls the other along.
+    if (next.check_out < next.check_in) {
+      if (field === 'check_in') next.check_out = value; else next.check_in = value;
+    }
+    updateBookmark(id, { booking: next });
+  }
+  function setHotelRoomType(id: string, value: string) {
+    const bm = hotels.find((h) => h.id === id);
+    if (!bm?.booking) return;
+    updateBookmark(id, { booking: { ...bm.booking, room_type: value || undefined } });
+  }
+  // Which itinerary stay rows are expanded, keyed `${date}::${bookmarkId}`.
+  const [expandedStays, setExpandedStays] = useState<Set<string>>(new Set());
+  const toggleStay = (key: string) =>
+    setExpandedStays((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   // Edit state
   const [editField, setEditField] = useState<EditField>(null);
@@ -633,10 +664,61 @@ export default function TripDetailPage() {
 
   const nights = nightsBetween(trip.start_date, trip.end_date);
   const days = tripDays(trip.start_date, trip.end_date);
+
+  // Route day / hotel-search toggle — shared by the inline and expanded maps.
+  const hotelSearchToggle = (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={hotelSearchOn}
+        onClick={() => setHotelSearchOn((v) => !v)}
+        className={`min-h-11 flex items-center gap-2 text-[11px] font-semibold ${ink}`}
+      >
+        Hotel search
+        <span className={`relative w-9 h-5 rounded-full transition-colors ${hotelSearchOn ? 'bg-lime-500' : isDark ? 'bg-gph-dark-line' : 'bg-gray-300'}`}>
+          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${hotelSearchOn ? 'translate-x-4' : ''}`} />
+        </span>
+      </button>
+  );
+
+  const mapControls = trip ? (
+    <div className="mb-2.5 flex flex-col gap-2" data-testid="map-controls">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <span className={`text-[10px] font-mono font-bold uppercase tracking-widest shrink-0 ${muted}`}>Route</span>
+        <button
+          type="button"
+          onClick={() => setRouteDay(null)}
+          className={`shrink-0 min-h-11 px-3 rounded-full text-[11px] font-semibold transition-colors ${
+            routeDay === null ? 'bg-lime-500 text-black' : `border ${borderCls} ${muted}`
+          }`}
+        >
+          Off
+        </button>
+        {days.map((d, i) => {
+          const located = ((trip.itinerary_days ?? {})[d] ?? []).filter((a) => a.lat != null && a.lng != null).length;
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={located < 2}
+              onClick={() => setRouteDay(d)}
+              title={located < 2 ? 'Add 2+ located stops to this day to map its route' : `Day ${i + 1} · ${located} stops`}
+              className={`shrink-0 min-h-11 px-3 rounded-full text-[11px] font-semibold transition-colors disabled:opacity-35 ${
+                routeDay === d ? 'bg-lime-500 text-black' : `border ${borderCls} ${ink}`
+              }`}
+            >
+              Day {i + 1}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
   const allItineraryActivities = days.flatMap((d) => (trip.itinerary_days ?? {})[d] ?? []);
   const totalStops = allItineraryActivities.length;
   const bookedFlightCount = bookedFlights.size;
-  const bookedHotelCount = bookedHotels.size;
+  const bookedHotelCount = bookedHotelList.length;
 
   // Chip for section rail
   const railItems: { id: SectionId; label: string; count?: number }[] = [
@@ -946,6 +1028,9 @@ export default function TripDetailPage() {
                           <div className="relative shrink-0 activity-menu">
                             <button
                               onClick={() => { setOpenMenuId(openMenuId === a.id ? null : a.id); setOpenSubmenuId(null); }}
+                              aria-label={`More actions for ${a.name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={openMenuId === a.id}
                               className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors ${
                                 isDark ? 'text-gph-dark-muted hover:bg-gph-dark-linesoft hover:text-gph-dark-ink' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'
                               }`}
@@ -1076,6 +1161,93 @@ export default function TripDetailPage() {
                     isDark ? 'bg-gph-dark-linesoft text-gph-dark-muted' : 'bg-gray-100 text-gray-700'
                   }`}>{dayActivities.length} STOP{dayActivities.length !== 1 ? 'S' : ''}</span>
                 </div>
+
+                {/* Booked hotel stays covering this day */}
+                {bookedHotelList.map((h) => {
+                  const booking = h.booking!;
+                  const phase = stayPhaseForDay(date, booking);
+                  if (!phase) return null;
+                  const phaseLabel = phase === 'check-in' ? 'Check-in' : phase === 'check-out' ? 'Check-out' : 'Staying';
+                  const stayKey = `${date}::${h.id}`;
+                  const open = expandedStays.has(stayKey);
+                  const addr = h.data?.accommodation?.location?.address;
+                  const address = [addr?.line_one, addr?.city_name, addr?.postal_code, addr?.country_code].filter(Boolean).join(', ');
+                  const nights = Math.max(0, Math.round(
+                    (new Date(booking.check_out + 'T00:00:00').getTime() - new Date(booking.check_in + 'T00:00:00').getTime()) / 86_400_000,
+                  ));
+                  const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+                  return (
+                    <div
+                      key={h.id}
+                      data-testid="day-hotel-stay"
+                      className={`mb-3 rounded-xl border overflow-hidden ${
+                        isDark ? 'border-cv-blue-600/60 bg-cv-blue-950/30' : 'border-cv-blue-600/40 bg-cv-blue-50'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleStay(stayKey)}
+                        aria-expanded={open}
+                        className="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 text-left"
+                      >
+                        <span aria-hidden className="text-base">🏨</span>
+                        <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded tracking-widest uppercase shrink-0 ${
+                          phase === 'staying'
+                            ? isDark ? 'bg-gph-dark-linesoft text-gph-dark-muted' : 'bg-white text-gray-700'
+                            : 'bg-cv-blue-600 text-white'
+                        }`}>{phaseLabel}</span>
+                        <span className={`flex-1 min-w-0 text-sm font-semibold truncate ${ink}`}>{h.title}</span>
+                        {booking.room_type && !open && (
+                          <span className={`hidden sm:inline text-xs truncate max-w-40 ${muted}`}>{booking.room_type}</span>
+                        )}
+                        <svg className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''} ${muted}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+
+                      {open && (
+                        <div data-testid="day-hotel-stay-details" className={`px-3 pb-3 pt-1 grid gap-2.5 border-t ${isDark ? 'border-cv-blue-600/40' : 'border-cv-blue-600/20'}`}>
+                          {address && (
+                            <div>
+                              <p className={`text-[10px] font-semibold uppercase tracking-widest ${muted}`}>Address</p>
+                              <p className={`text-sm ${ink}`}>{address}</p>
+                            </div>
+                          )}
+                          <div>
+                            <p className={`text-[10px] font-semibold uppercase tracking-widest ${muted}`}>Stay</p>
+                            <p className={`text-sm ${ink}`}>
+                              {fmtDay(booking.check_in)} → {fmtDay(booking.check_out)} · {nights} night{nights === 1 ? '' : 's'}
+                            </p>
+                          </div>
+                          <div>
+                            <label htmlFor={`room-${stayKey}`} className={`block text-[10px] font-semibold uppercase tracking-widest mb-1 ${muted}`}>
+                              Room type
+                            </label>
+                            <input
+                              id={`room-${stayKey}`}
+                              type="text"
+                              value={booking.room_type ?? ''}
+                              onChange={(e) => setHotelRoomType(h.id, e.target.value)}
+                              placeholder="e.g. Deluxe King, non-refundable"
+                              className={`w-full min-h-11 px-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-lime-500 ${
+                                isDark
+                                  ? 'bg-gph-dark-bg border-gph-dark-line text-gph-dark-ink placeholder:text-gph-dark-muted'
+                                  : 'bg-white border-gray-300 text-gray-900 placeholder:text-gray-400'
+                              }`}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setHotelDetail(h.data)}
+                            className={`justify-self-start text-xs font-semibold transition-colors min-h-11 ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
+                          >
+                            Hotel details & points →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
 
                 {/* Drop zone for empty day */}
                 {dayActivities.length === 0 ? (
@@ -1279,36 +1451,7 @@ export default function TripDetailPage() {
               </button>
             </div>
 
-            {/* Day-route selector — shows one day's stops + road route on the map. */}
-            <div className="flex items-center gap-1.5 mb-2.5 overflow-x-auto pb-1">
-              <span className={`text-[10px] font-mono font-bold uppercase tracking-widest shrink-0 ${muted}`}>Route</span>
-              <button
-                type="button"
-                onClick={() => setRouteDay(null)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
-                  routeDay === null ? 'bg-lime-500 text-black' : `border ${borderCls} ${muted}`
-                }`}
-              >
-                Off
-              </button>
-              {days.map((d, i) => {
-                const located = ((trip.itinerary_days ?? {})[d] ?? []).filter((a) => a.lat != null && a.lng != null).length;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    disabled={located < 2}
-                    onClick={() => setRouteDay(d)}
-                    title={located < 2 ? 'Add 2+ located stops to this day to map its route' : `Day ${i + 1} · ${located} stops`}
-                    className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors disabled:opacity-35 ${
-                      routeDay === d ? 'bg-lime-500 text-black' : `border ${borderCls} ${ink}`
-                    }`}
-                  >
-                    Day {i + 1}
-                  </button>
-                );
-              })}
-            </div>
+            {mapControls}
 
             <div className={`h-[480px] relative rounded-xl overflow-hidden border ${borderCls}`}>
               <GeoMap
@@ -1324,6 +1467,7 @@ export default function TripDetailPage() {
                 enableSearch
                 enablePoiPopup
                 showPinTabs
+                pinTabsAction={hotelSearchToggle}
                 draggableMarkers
                 renderPinCard={renderTripPinCard}
                 zoomControls="hover-buttons"
@@ -1365,9 +1509,10 @@ export default function TripDetailPage() {
                   Collapse
                 </button>
               </div>
+              <div className={`shrink-0 px-5 pt-3 border-b ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>{mapControls}</div>
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
-                {hotelSearch && (
+                {hotelSearchOn && hotelSearch && (
                   <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
@@ -1418,6 +1563,7 @@ export default function TripDetailPage() {
                     enableSearch
                     enablePoiPopup
                     showPinTabs
+                    pinTabsAction={hotelSearchToggle}
                     draggableMarkers
                     renderPinCard={renderTripPinCard}
                     zoomControls="hover-buttons"
@@ -1557,28 +1703,57 @@ export default function TripDetailPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {hotels.map((bm) => (
-                <div key={bm.id} className={`rounded-xl border overflow-hidden transition-colors ${
-                  bookedHotels.has(bm.id)
+                <div key={bm.id} data-testid="saved-hotel" className={`rounded-xl border overflow-hidden transition-colors ${
+                  bm.booking
                     ? isDark ? 'border-cv-blue-600 bg-cv-blue-950/30' : 'border-cv-blue-600 bg-cv-blue-50'
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
                     <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={setHotelDetail} />
                   </div>
-                  <div className={`flex items-center justify-between px-4 py-3 border-t ${dividerCls}`}>
-                    <div className="flex items-center gap-3">
-                      <BookedToggle booked={bookedHotels.has(bm.id)} onClick={() => toggleBookedHotel(bm.id)} isDark={isDark} />
+                  <div className={`flex flex-wrap items-center justify-between gap-y-2 px-4 py-3 border-t ${dividerCls}`}>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <BookedToggle booked={!!bm.booking} onClick={() => toggleBookedHotel(bm.id)} isDark={isDark} />
+                      {bm.booking && (
+                        <div className="flex items-center gap-1.5">
+                          <label className="sr-only" htmlFor={`checkin-${bm.id}`}>Check-in date for {bm.title}</label>
+                          <input
+                            id={`checkin-${bm.id}`}
+                            type="date"
+                            value={bm.booking.check_in}
+                            min={trip.start_date}
+                            max={trip.end_date}
+                            onChange={(e) => setHotelBookingDate(bm.id, 'check_in', e.target.value)}
+                            className={`min-h-11 px-2 rounded-md border text-xs font-mono ${
+                              isDark ? 'bg-gph-dark-bg border-gph-dark-line text-gph-dark-ink' : 'bg-white border-gray-300 text-gray-900'
+                            }`}
+                          />
+                          <span className={`text-xs ${muted}`} aria-hidden>→</span>
+                          <label className="sr-only" htmlFor={`checkout-${bm.id}`}>Check-out date for {bm.title}</label>
+                          <input
+                            id={`checkout-${bm.id}`}
+                            type="date"
+                            value={bm.booking.check_out}
+                            min={bm.booking.check_in}
+                            max={trip.end_date}
+                            onChange={(e) => setHotelBookingDate(bm.id, 'check_out', e.target.value)}
+                            className={`min-h-11 px-2 rounded-md border text-xs font-mono ${
+                              isDark ? 'bg-gph-dark-bg border-gph-dark-line text-gph-dark-ink' : 'bg-white border-gray-300 text-gray-900'
+                            }`}
+                          />
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => setHotelDetail(bm.data)}
-                        className="text-xs font-semibold text-lime-600 hover:text-lime-500 transition-colors"
+                        className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
                       >
                         Compare points →
                       </button>
                     </div>
                     <button
                       onClick={() => removeBookmark(bm.id)}
-                      className={`text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-400 hover:text-red-500'}`}
+                      className={`text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-600 hover:text-red-600'}`}
                     >
                       Remove
                     </button>

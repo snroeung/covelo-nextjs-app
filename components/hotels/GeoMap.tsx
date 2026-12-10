@@ -68,6 +68,8 @@ interface GeoMapProps {
   enableSearch?: boolean;
   enablePoiPopup?: boolean;
   showPinTabs?: boolean;
+  /** Rendered at the right edge of the pin-tab row (e.g. a hotel-search toggle). */
+  pinTabsAction?: ReactNode;
   draggableMarkers?: boolean;
   initialPins?: GeoPin[];
   onPinsChange?: (pins: GeoPin[]) => void;
@@ -180,7 +182,7 @@ export function GeoMap({
   isDark, markerVariant, zoomControls = 'none', allowFullscreen = false, onPinClick, onBackgroundClick,
   pins, center, renderPinCard,
   lat, lng, destinationLabel, borderCls = '', enableSearch, enablePoiPopup,
-  showPinTabs, draggableMarkers, initialPins, onPinsChange,
+  showPinTabs, pinTabsAction, draggableMarkers, initialPins, onPinsChange,
   header, minimized = false, onToggleMinimize,
   hotelMarkers, onHotelMarkerClick, highlightedHotelId, onViewportSearch,
   routeStops, routeGeometry,
@@ -1115,10 +1117,12 @@ export function GeoMap({
 
       {showPinTabs && (
         <div className={`shrink-0 border-b ${borderCls} transition-all duration-300 ${minimized ? 'h-0 overflow-hidden border-b-0' : ''}`}>
-          <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto">
+          <div className="flex items-center gap-2 pl-3 pr-3">
+          <div className="flex flex-1 min-w-0 items-center gap-1.5 py-2 overflow-x-auto">
             {interactivePins.filter((p) => !p.transient).map((pin) => (
               <div key={pin.id} className="flex items-center gap-0.5 shrink-0">
                 <button
+                  data-testid="pin-tab"
                   onClick={() => activatePin(pin.id)}
                   title={pin.label}
                   className={`${pillBase} max-w-25 ${activePinId === pin.id ? pillOn : pillIdle}`}
@@ -1140,6 +1144,8 @@ export function GeoMap({
                 )}
               </div>
             ))}
+          </div>
+          {pinTabsAction && <div className="shrink-0">{pinTabsAction}</div>}
           </div>
         </div>
       )}

@@ -2,10 +2,10 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createTestTrip, deleteTestTrip } from '../utils/admin-helpers';
 
-// Pin-tab buttons carry `title={pin.label}`; the remove-pin button is the
-// only other `title`-bearing button in the map, so exclude it by value.
+// Saved-pin tabs above the map. Matched by test id — other titled buttons
+// (e.g. the day-route pills) would otherwise be picked up.
 function pinTabs(page: Page) {
-  return page.locator('button[title]:not([title="Remove pin"])');
+  return page.getByTestId('pin-tab');
 }
 
 test.describe.serial('Trip planner detail page', () => {
@@ -61,7 +61,7 @@ test.describe.serial('Trip planner detail page', () => {
     const defaultLabel = await tabs.first().getAttribute('title');
 
     // Add a second, unrelated pin via map search.
-    const searchInput = page.getByPlaceholder('Search location to add pin…');
+    const searchInput = page.getByPlaceholder('Search a place to add…');
     await searchInput.fill('Eiffel Tower');
     const firstResult = page.getByRole('button').filter({ hasText: /Eiffel/i }).first();
     await firstResult.waitFor({ state: 'visible', timeout: 10_000 });
@@ -71,6 +71,9 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(pinCard).toBeVisible({ timeout: 10_000 });
     await expect(pinCard).toContainText(/Eiffel/i);
 
+    // A searched place is a transient preview until saved — then it becomes a tab.
+    await expect(tabs).toHaveCount(1);
+    await pinCard.getByRole('button', { name: /save pin to trip/i }).click();
     await expect(tabs).toHaveCount(2);
 
     // Switch back to the original pin — its card must show its own data, not Eiffel Tower's.
@@ -99,18 +102,23 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
   });
 
-  test('the map search offers a Place / Hotel toggle that switches the input', async ({ page }) => {
+  test('hotel search is off by default; switching it on shows hotel price pins alongside place pins', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
     await page.goto(tripUrl!);
 
-    const hotelToggle = page.getByRole('button', { name: /^Hotel$/ });
-    await hotelToggle.waitFor({ state: 'visible', timeout: 15_000 });
+    await expect(page.getByPlaceholder(/search a place to add/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: /^Hotel$/ })).toHaveCount(0);
 
-    // Place mode is the default.
-    await expect(page.getByPlaceholder(/search a place to add/i)).toBeVisible();
+    // Hotel search is off by default — no price pins until it's switched on.
+    const hotelSwitch = page.getByRole('switch', { name: /hotel search/i });
+    await expect(hotelSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('.mapboxgl-marker').filter({ hasText: /^\$\d/ })).toHaveCount(0);
 
-    await hotelToggle.click();
-    await expect(page.getByPlaceholder(/search a hotel or area/i)).toBeVisible();
+    await hotelSwitch.click();
+    await expect(hotelSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      page.locator('.mapboxgl-marker').filter({ hasText: /^\$\d/ }).first(),
+    ).toBeVisible({ timeout: 30_000 });
 
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);
@@ -122,6 +130,64 @@ test.describe.serial('Trip planner detail page', () => {
 
     await expect(page.getByRole('button', { name: /^Off$/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Day 1$/ })).toBeVisible();
+  });
+
+  test('marking a saved hotel booked adds stay dates and shows it on each itinerary day', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+    const tripId = tripUrl!.split('/').pop()!;
+
+    // Seed a saved hotel bookmark (no live Duffel search needed).
+    await page.evaluate((id) => {
+      const bm = {
+        id: 'e2e-hotel', trip_id: id, type: 'hotel', item_id: 'e2e-acc', title: 'E2E Test Hotel',
+        saved_at: new Date().toISOString(),
+        data: {
+          id: 'e2e-sr', accommodation: { id: 'e2e-acc', name: 'E2E Test Hotel', rating: 4, photos: [], amenities: [] },
+          check_in_date: '2026-12-01', check_out_date: '2026-12-02',
+          cheapest_rate_total_amount: '200', cheapest_rate_currency: 'USD',
+        },
+      };
+      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
+      localStorage.setItem('covelo_bookmarks', JSON.stringify([...all.filter((b: { id: string }) => b.id !== bm.id), bm]));
+    }, tripId);
+    await page.reload();
+
+    const hotel = page.getByTestId('saved-hotel').filter({ hasText: 'E2E Test Hotel' });
+    await hotel.getByRole('button', { name: /mark booked/i }).click();
+
+    // Dates appear beside the toggle, defaulting to the whole trip.
+    const checkIn = hotel.getByLabel(/check-in date for/i);
+    const checkOut = hotel.getByLabel(/check-out date for/i);
+    await expect(checkIn).toBeVisible();
+    await expect(checkOut).toBeVisible();
+
+    // createTestTrip makes a 3-night trip → 4 days: check-in, 2× staying, check-out.
+    const stays = page.getByTestId('day-hotel-stay');
+    await expect(stays).toHaveCount(4);
+    await expect(stays.first()).toContainText(/check-in/i);
+    await expect(stays.last()).toContainText(/check-out/i);
+
+    // Expanding a stay shows its details; the room type is editable and shared across days.
+    await stays.first().getByRole('button', { name: /E2E Test Hotel/ }).click();
+    const details = stays.first().getByTestId('day-hotel-stay-details');
+    await expect(details).toContainText(/3 nights/);
+    await details.getByLabel(/room type/i).fill('Deluxe King');
+    await stays.nth(1).getByRole('button', { name: /E2E Test Hotel/ }).click();
+    await expect(stays.nth(1).getByLabel(/room type/i)).toHaveValue('Deluxe King');
+    await expect(stays.first()).toContainText('E2E Test Hotel');
+
+    // Shortening the stay to one night drops it from later days.
+    await checkOut.fill(await checkIn.inputValue());
+    await expect(stays).toHaveCount(1);
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+
+    await page.evaluate(() => {
+      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
+      localStorage.setItem('covelo_bookmarks', JSON.stringify(all.filter((b: { id: string }) => b.id !== 'e2e-hotel')));
+    });
   });
 
   test('scheduling a thing-to-do onto a day moves it out of the Things to Do pool', async ({ page }) => {
