@@ -39,6 +39,9 @@ export const cacheKeys = {
   // Mapbox Directions route for a fixed ordered coordinate set + profile (day itinerary route)
   directions:       (hash: string) =>
     `place:directions:${hash}`,
+  // Google Routes travel time for one stop pair + travel mode
+  travelTime:       (hash: string) =>
+    `place:travel-time:${hash}`,
   // Google place ID only — the one Places value Google allows storing indefinitely
   hotelGooglePlaceId: (accommodationId: string) =>
     `place:hotel-gid:${accommodationId}`,
@@ -74,6 +77,7 @@ export const CACHE = {
   geocode:          { ttl: TTL.ONE_DAY },
   // A route is deterministic for a fixed ordered coordinate set + profile
   directions:       { ttl: TTL.ONE_DAY },
+  travelTime:       { ttl: TTL.ONE_HOUR },
   // Doubles as Google's recommended 12-month place ID refresh
   hotelGooglePlaceId: { ttl: TTL.ONE_YEAR },
   transferBonuses:  { ttl: TTL.FIFTEEN_MINUTES },

@@ -17,6 +17,7 @@ import { HotelCard } from '@/components/hotels/HotelCard';
 import { MapHotelCard } from '@/components/hotels/MapHotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
+import { TravelPill } from '@/components/trips/TravelPill';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
 import { useQuery } from '@tanstack/react-query';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
@@ -1272,6 +1273,9 @@ export default function TripDetailPage() {
                       const iKey = `${date}::${a.id}`;
                       const showItinNotes = expandedNotes.has(iKey) || !!a.notes;
                       const isDraggingThis = dragState?.activityId === a.id && dragState?.sourceDate === date;
+                      const nextStop = dayActivities[idx + 1];
+                      // A travel pill sits flush between two located stops and replaces the card gap.
+                      const hasPill = a.lat != null && a.lng != null && nextStop?.lat != null && nextStop?.lng != null;
 
                       return (
                         <Fragment key={a.id}>
@@ -1292,7 +1296,7 @@ export default function TripDetailPage() {
                               const rect = e.currentTarget.getBoundingClientRect();
                               handleDrop(date, e.clientY < rect.top + rect.height / 2 ? idx : idx + 1);
                             }}
-                            className={`rounded-xl border overflow-hidden transition-opacity cursor-grab active:cursor-grabbing select-none mb-2 ${
+                            className={`rounded-xl border overflow-hidden transition-opacity cursor-grab active:cursor-grabbing select-none ${hasPill ? '' : 'mb-2'} ${
                               isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'
                             } ${isDraggingThis ? 'opacity-40' : ''}`}
                           >
@@ -1392,6 +1396,9 @@ export default function TripDetailPage() {
                               </div>
                             )}
                           </div>
+                          {hasPill && (
+                            <TravelPill from={{ lng: a.lng!, lat: a.lat! }} to={{ lng: nextStop.lng!, lat: nextStop.lat! }} isDark={isDark} />
+                          )}
                           {idx === dayActivities.length - 1 && dropTarget?.date === date && dropTarget.index === dayActivities.length && !isDraggingThis && (
                             <div className="h-0.5 rounded-full bg-lime-500 mx-4 mt-1" />
                           )}

@@ -5,6 +5,7 @@ import { isEnabled } from '@/lib/feature-flags';
 import { getPlaceAutocomplete, getAirportsForQuery, getPlaceLatLng, getNearestAirport, getPlacePhoto, getHotelGoogleReviews } from '@/lib/places';
 import { geocodeText } from '@/lib/geocode';
 import { getDirections } from '@/lib/directions';
+import { getTravelTime } from '@/lib/routes';
 
 export const placesRouter = router({
   /**
@@ -118,6 +119,26 @@ export const placesRouter = router({
         });
       }
       return getDirections(coordinates, profile);
+    }),
+
+  /**
+   * Travel time between two stops by walking, driving or public transit (Google Routes
+   * API). Cached an hour in Redis. Null when Google can't route the pair.
+   */
+  travelTime: flaggedProcedure("api:places")
+    .input(z.object({
+      from: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+      to: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+      mode: z.enum(['walking', 'driving', 'transit']).default('driving'),
+    }))
+    .query(async ({ input: { from, to, mode } }) => {
+      if (!isEnabled("integration:google-routes")) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Travel times are not available in this environment.",
+        });
+      }
+      return getTravelTime(from, to, mode);
     }),
 
   /**
