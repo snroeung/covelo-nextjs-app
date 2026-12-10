@@ -476,6 +476,7 @@ export default function TripPlannerPage() {
   const [travelers, setTravelers]     = useState<TripTravelers>({ adults: 1, children: 0, pets: 0 });
   const [title, setTitle]             = useState('');
   const [searchKey, setSearchKey]     = useState(0);
+  const [railTab, setRailTab]         = useState<'active' | 'archived'>('active');
   const [dupeTrips, setDupeTrips]     = useState<Trip[]>([]);
 
   const showForm    = destination !== null && dupeTrips.length === 0;
@@ -736,69 +737,63 @@ export default function TripPlannerPage() {
             className="absolute bottom-0 left-0 right-0 z-30 border-t"
             style={{ background: cardColor, borderColor: lineColor }}
           >
-            {/* In-progress trips */}
-            <div className="flex items-center gap-4 px-5 pt-3 pb-2">
-              <span
-                className="text-[10px] font-mono font-black tracking-widest"
-                style={{ color: inkColor }}
-              >
-                ↗ CONTINUE PLANNING
-              </span>
-              <span
-                className="text-[10px] font-mono font-semibold tracking-wider"
-                style={{ color: mutedColor }}
-              >
-                {activeTrips.length} ACTIVE
-              </span>
+            <div role="tablist" aria-label="Trips" className="flex items-center gap-2 px-5 pt-2">
+              {([
+                { id: 'active',   label: '↗ CONTINUE PLANNING', count: `${activeTrips.length} ACTIVE` },
+                { id: 'archived', label: '⌛ ARCHIVED',          count: `${archivedTrips.length} PAST` },
+              ] as const).map(t => {
+                const selected = railTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    id={`rail-tab-${t.id}`}
+                    aria-selected={selected}
+                    aria-controls={`rail-panel-${t.id}`}
+                    onClick={() => setRailTab(t.id)}
+                    className="min-h-11 px-3 flex items-center gap-3 text-[10px] font-mono tracking-widest border-b-2 -mb-px"
+                    style={{
+                      color: selected ? inkColor : mutedColor,
+                      borderColor: selected ? inkColor : 'transparent',
+                      fontWeight: selected ? 900 : 600,
+                    }}
+                  >
+                    {t.label}
+                    <span className="font-semibold tracking-wider" style={{ color: mutedColor }}>{t.count}</span>
+                  </button>
+                );
+              })}
             </div>
-            {activeTrips.length > 0 ? (
-              <div className="flex gap-3 px-5 pb-4 overflow-x-auto">
-                {activeTrips.map((trip, i) => (
-                  <TripRailCard
-                    key={trip.id}
-                    trip={trip}
-                    index={i}
-                    onDelete={() => removeTrip(trip.id)}
-                    isDark={isDark}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="px-5 pb-4 text-[11px]" style={{ color: mutedColor }}>
-                No trips in progress — search a destination above to start one.
-              </p>
-            )}
-
-            {/* Archived trips */}
-            {archivedTrips.length > 0 && (
-              <>
-                <div className="flex items-center gap-4 px-5 pt-1 pb-2 border-t" style={{ borderColor: lineColor }}>
-                  <span
-                    className="text-[10px] font-mono font-black tracking-widest"
-                    style={{ color: mutedColor }}
-                  >
-                    ⌛ ARCHIVED
-                  </span>
-                  <span
-                    className="text-[10px] font-mono font-semibold tracking-wider"
-                    style={{ color: mutedColor }}
-                  >
-                    {archivedTrips.length} PAST
-                  </span>
-                </div>
-                <div className="flex gap-3 px-5 pb-5 overflow-x-auto opacity-60">
+            <div
+              role="tabpanel"
+              id={`rail-panel-${railTab}`}
+              aria-labelledby={`rail-tab-${railTab}`}
+              className="border-t"
+              style={{ borderColor: lineColor }}
+            >
+              {railTab === 'active' ? (
+                activeTrips.length > 0 ? (
+                  <div className="flex gap-3 px-5 py-4 overflow-x-auto">
+                    {activeTrips.map((trip, i) => (
+                      <TripRailCard key={trip.id} trip={trip} index={i} onDelete={() => removeTrip(trip.id)} isDark={isDark} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-5 py-4 text-[11px]" style={{ color: mutedColor }}>
+                    No trips in progress — search a destination above to start one.
+                  </p>
+                )
+              ) : archivedTrips.length > 0 ? (
+                <div className="flex gap-3 px-5 py-4 overflow-x-auto opacity-60">
                   {archivedTrips.map((trip, i) => (
-                    <TripRailCard
-                      key={trip.id}
-                      trip={trip}
-                      index={i}
-                      onDelete={() => removeTrip(trip.id)}
-                      isDark={isDark}
-                    />
+                    <TripRailCard key={trip.id} trip={trip} index={i} onDelete={() => removeTrip(trip.id)} isDark={isDark} />
                   ))}
                 </div>
-              </>
-            )}
+              ) : (
+                <p className="px-5 py-4 text-[11px]" style={{ color: mutedColor }}>No archived trips.</p>
+              )}
+            </div>
           </div>
         )}
 
