@@ -4,6 +4,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import {
   addBookmark as _add,
   removeBookmark as _remove,
+  updateBookmark as _update,
   getBookmarksForTrip,
   type Bookmark,
   type BookmarkType,
@@ -59,8 +60,13 @@ export function useBookmarks(trip_id: string) {
     [],
   );
 
+  const update = useCallback(
+    (id: string, patch: Partial<Pick<Bookmark, 'booking'>>) => { _update(id, patch); },
+    [],
+  );
+
   const flights = bookmarks.filter((b) => b.type === 'flight');
   const hotels  = bookmarks.filter((b) => b.type === 'hotel');
 
-  return { bookmarks, flights, hotels, add, remove };
+  return { bookmarks, flights, hotels, add, remove, update };
 }
