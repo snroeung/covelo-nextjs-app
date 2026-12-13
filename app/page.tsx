@@ -38,13 +38,26 @@ export default function HomePage() {
   }, [loading, user, router]);
 
   // Vertical scroll-snap once the intro is gone (not while it is up).
+  // Desktop only — mobile scrolls freely.
   useEffect(() => {
     if (phase !== 'done') return;
     const el = document.documentElement;
-    el.style.scrollSnapType = 'y mandatory';
-    el.style.scrollBehavior = 'smooth';
-    el.style.scrollPaddingTop = '64px'; // clear the sticky NavBar on snap
+    const mq = window.matchMedia('(min-width: 768px)');
+    const apply = () => {
+      if (mq.matches) {
+        el.style.scrollSnapType = 'y mandatory';
+        el.style.scrollBehavior = 'smooth';
+        el.style.scrollPaddingTop = '64px'; // clear the sticky NavBar on snap
+      } else {
+        el.style.scrollSnapType = '';
+        el.style.scrollBehavior = '';
+        el.style.scrollPaddingTop = '';
+      }
+    };
+    apply();
+    mq.addEventListener('change', apply);
     return () => {
+      mq.removeEventListener('change', apply);
       el.style.scrollSnapType = '';
       el.style.scrollBehavior = '';
       el.style.scrollPaddingTop = '';
