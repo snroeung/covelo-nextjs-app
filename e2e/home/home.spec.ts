@@ -100,6 +100,19 @@ test.describe('Home — / (signed out)', () => {
     ).toBeVisible();
   });
 
+  test('the "What\'s next" roadmap shows the creator program and planned features', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+
+    const next = page.locator('#next');
+    const creator = next.getByRole('heading', { name: /^Bring your audience to covelo$/ });
+    await creator.scrollIntoViewIfNeeded();
+    await expect(creator).toBeVisible();
+    await expect(next.getByText('COMING SOON', { exact: true })).toHaveCount(2);
+    await expect(next.getByRole('heading', { name: /claude and chatgpt connector/i })).toBeVisible();
+    await expect(next.getByRole('heading', { name: /price notifications/i })).toBeVisible();
+  });
+
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
