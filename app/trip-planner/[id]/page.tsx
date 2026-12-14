@@ -17,7 +17,7 @@ import { GeoMap, type GeoPin } from '@/components/hotels/GeoMap';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
 import type { GuestsValue } from '@/components/inputs/GuestsDropdown';
 import type { Trip, TripTravelers } from '@/lib/trips';
-import { isTripArchived } from '@/lib/trips';
+import { isTripArchived, isOnDay } from '@/lib/trips';
 import { trpc } from '@/lib/trpc-client';
 import { useToday } from '@/hooks/useToday';
 import { laterDate } from '@/lib/dates';
@@ -195,7 +195,7 @@ export default function TripDetailPage() {
   const { isDark } = useTheme();
   const params = useParams();
   const { trips, updateTrip, addActivity, patchActivity, removeActivity,
-    assignActivityToDay, removeActivityFromDay, patchItineraryActivity,
+    scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
   const { flights, hotels } = useBookmarks(tripId);
@@ -253,12 +253,9 @@ export default function TripDetailPage() {
     if (!dragState || !trip) return;
     const { sourceDate, activityId, sourceIndex } = dragState;
     if (sourceDate === null) {
-      // From the pool → schedule onto the day, then remove from the pool (move-out).
-      const activity = (trip.activities ?? []).find((a) => a.id === activityId);
-      if (activity) {
-        assignActivityToDay(trip.id, targetDate, activity);
-        removeActivity(trip.id, activityId);
-      }
+      // From the pool → move onto the day in one save. No-op when that day
+      // already has it (same rule as the kebab menu's alreadyAdded).
+      scheduleActivityFromPool(trip.id, targetDate, activityId);
     } else if (sourceDate === targetDate) {
       if (targetIndex !== sourceIndex && targetIndex !== sourceIndex + 1)
         reorderActivityInDay(trip.id, sourceDate, sourceIndex, targetIndex);
@@ -828,18 +825,14 @@ export default function TripDetailPage() {
                                   {openSubmenuId === a.id && (
                                     <div className={`absolute right-full top-0 mr-1 z-40 w-52 rounded-xl border shadow-lg py-1 ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
                                       {days.map((date) => {
-                                        const dateActivities = (trip.itinerary_days ?? {})[date] ?? [];
-                                        const alreadyAdded = dateActivities.some(
-                                          (da) => da.name.toLowerCase() === a.name.toLowerCase()
-                                        );
+                                        const alreadyAdded = isOnDay(trip, date, a.name);
                                         return (
                                           <button
                                             key={date}
                                             disabled={alreadyAdded}
                                             onClick={() => {
                                               if (!alreadyAdded) {
-                                                assignActivityToDay(trip.id, date, a);
-                                                removeActivity(trip.id, a.id);
+                                                scheduleActivityFromPool(trip.id, date, a.id);
                                                 setOpenMenuId(null);
                                                 setOpenSubmenuId(null);
                                               }

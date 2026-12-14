@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   createTrip, deleteTrip, loadTrips, updateTrip as localUpdate,
   loadTripsFromDb, upsertTripToDb, deleteTripFromDb, migrateLocalTripsToDb,
-  type Trip, type Activity,
+  scheduleFromPool, type Trip, type Activity,
 } from '@/lib/trips';
 
 type DbClient = Awaited<ReturnType<typeof import('@/lib/supabase/client').createClient>>;
@@ -162,6 +162,18 @@ export function useTrips() {
     });
   }, []);
 
+  // Pool → day as one state update and one save (no add-then-remove race).
+  const scheduleActivityFromPool = useCallback((tripId: string, date: string, activityId: string) => {
+    setTrips((prev) => {
+      const current = prev.find((t) => t.id === tripId);
+      if (!current) return prev;
+      const updated = scheduleFromPool(current, date, activityId);
+      if (updated === current) return prev;
+      persist(updated);
+      return prev.map((t) => (t.id === tripId ? updated : t));
+    });
+  }, []);
+
   const removeActivityFromDay = useCallback((tripId: string, date: string, activityId: string) => {
     setTrips((prev) => {
       const next = prev.map((t) => {
@@ -235,7 +247,7 @@ export function useTrips() {
     trips, syncing,
     addTrip, removeTrip, updateTrip,
     addActivity, patchActivity, removeActivity,
-    assignActivityToDay, removeActivityFromDay, patchItineraryActivity,
+    assignActivityToDay, scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay,
   };
 }
