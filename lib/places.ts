@@ -513,3 +513,86 @@ export async function getHotelGoogleReviews(
 
   return normalizeReviews(raw);
 }
+
+// ─── Nearby places (trip planner results panel) ──────────────────────────────
+
+export type NearbyCategory = 'attractions' | 'food' | 'nightlife' | 'shopping';
+
+/** Google place types behind each results-panel chip (Table A, Nearby Search New). */
+export const NEARBY_CATEGORY_TYPES: Record<NearbyCategory, string[]> = {
+  attractions: ['tourist_attraction', 'museum', 'art_gallery', 'park', 'historical_landmark'],
+  food:        ['restaurant', 'cafe', 'bakery'],
+  nightlife:   ['bar', 'night_club'],
+  shopping:    ['shopping_mall', 'store', 'market'],
+};
+
+export interface NearbyPlace {
+  id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  /** Human type label, e.g. "Art museum". */
+  kind: string | null;
+  /** `/api/place-photo?ref=…` proxy URL — the API key never reaches the client. */
+  photoUrl: string | null;
+}
+
+/**
+ * Places within `radiusM` of a point, by category (Nearby Search (New), Pro field
+ * mask — no rating/review fields, which bill at the Enterprise tier). Deliberately
+ * NOT cached in Redis: Google's terms only allow storing place IDs, and results
+ * carry names/addresses/photos. The client caches the response for the session.
+ */
+export async function getNearbyPlaces(
+  lat: number,
+  lng: number,
+  radiusM: number,
+  category: NearbyCategory,
+): Promise<NearbyPlace[]> {
+  if (!GMAPS_KEY) throw new Error('GOOGLE_MAPS_API_KEY is not set');
+
+  const res = await fetch(`${PLACES_V1}/places:searchNearby`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': GMAPS_KEY,
+      'X-Goog-FieldMask':
+        'places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.photos',
+    },
+    body: JSON.stringify({
+      includedTypes: NEARBY_CATEGORY_TYPES[category],
+      maxResultCount: 20,
+      rankPreference: 'POPULARITY',
+      languageCode: 'en',
+      locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: radiusM } },
+    }),
+  });
+  if (!res.ok) throw new Error(`Nearby search failed: ${res.status}`);
+
+  const data = (await res.json()) as {
+    places?: Array<{
+      id: string;
+      displayName?: { text?: string };
+      formattedAddress?: string;
+      location?: { latitude: number; longitude: number };
+      primaryTypeDisplayName?: { text?: string };
+      photos?: Array<{ name?: string }>;
+    }>;
+  };
+
+  return (data.places ?? [])
+    .filter((p) => p.location && p.displayName?.text)
+    .map((p) => {
+      const ref = p.photos?.[0]?.name;
+      return {
+        id: p.id,
+        name: p.displayName!.text!,
+        address: p.formattedAddress ?? '',
+        lat: p.location!.latitude,
+        lng: p.location!.longitude,
+        kind: p.primaryTypeDisplayName?.text ?? null,
+        photoUrl: ref ? `/api/place-photo?ref=${encodeURIComponent(ref)}` : null,
+      };
+    });
+}

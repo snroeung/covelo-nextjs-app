@@ -27,6 +27,7 @@ export type FlagName =
   | "integration:google-places:places"
   | "integration:google-places:reviews"
   | "integration:mapbox"
+  | "integration:google-routes"
   | "integration:redis:stays"
   | "integration:redis:flights"
   | "integration:redis:places"
@@ -63,6 +64,7 @@ const FLAGS_CONFIG: Record<FlagName, FlagDef> = {
   "integration:google-places:places":  { enabledIn: ["local", "beta", "production"], description: "Google Places API (New) — places router (autocomplete, details, photos)" },
   "integration:google-places:reviews": { enabledIn: ["local", "beta", "production"], description: "Google Places API (New) — paid hotel reviews (Place Details Enterprise + Atmosphere)" },
   "integration:mapbox":                { enabledIn: ["local", "beta", "production"], description: "Mapbox forward geocoding — text→coords fallback when Google Places autocomplete fails (places.geocode)" },
+  "integration:google-routes":        { enabledIn: ["local", "beta", "production"], description: "Google Routes API — travel time between itinerary stops (places.travelTime)" },
   "integration:redis:stays":           { enabledIn: ["local", "beta", "production"], description: "Redis caching — stays router" },
   "integration:redis:flights":         { enabledIn: ["local", "beta", "production"], description: "Redis caching — flights router" },
   "integration:redis:places":          { enabledIn: ["local", "beta", "production"], description: "Redis caching — places lib" },
