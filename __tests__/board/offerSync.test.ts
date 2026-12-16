@@ -19,7 +19,7 @@ import { appRouter } from '@/server/routers/_app';
 const payload = (q: Query) => q.payload as Record<string, unknown>;
 
 const offerRow = (over: Record<string, unknown> = {}) => ({
-  id: OFFER1, issuer: 'bilt', transfer_partner: 'World of Hyatt', bonus_pct: 30, end_date: '2099-11-30', active: true,
+  id: OFFER1, issuer: 'bilt', transfer_partner: 'World of Hyatt', bonus_pct: 30, end_date: '2999-12-31', active: true,
   post_to_board: false, board_topic: null, board_post_title: null, board_post_body: null, ...over,
 });
 

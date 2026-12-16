@@ -57,6 +57,20 @@ test.describe('Home — / (signed out)', () => {
     await next.click();
   });
 
+  test('no scroll-snap on a mobile viewport, snap on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
+      .toBe('');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
+      .toContain('y');
+  });
+
   test('the account CTA navigates to the auth page', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
@@ -84,6 +98,19 @@ test.describe('Home — / (signed out)', () => {
     await expect(
       page.getByText(/surprise-me itineraries, trip ideas and smart points recommendations/i),
     ).toBeVisible();
+  });
+
+  test('the "What\'s next" roadmap shows the creator program and planned features', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+
+    const next = page.locator('#next');
+    const creator = next.getByRole('heading', { name: /^Bring your audience to covelo$/ });
+    await creator.scrollIntoViewIfNeeded();
+    await expect(creator).toBeVisible();
+    await expect(next.getByText('COMING SOON', { exact: true })).toHaveCount(2);
+    await expect(next.getByRole('heading', { name: /claude and chatgpt connector/i })).toBeVisible();
+    await expect(next.getByRole('heading', { name: /price notifications/i })).toBeVisible();
   });
 
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {

@@ -5,10 +5,13 @@ name: Board Jobs
 # posts are removed daily. The backfill is a one-off, run by hand (dry first)
 # when the board is switched on in an environment.
 
+# TEMPORARILY DISABLED for production: the schedule below is commented out.
+# Re-enable before the production release (uncomment `schedule:` and both crons).
+# Manual runs via workflow_dispatch still work.
 on:
-  schedule:
-    - cron: "0 10 * * 1" # weekly, Monday 10:00 UTC — topic dormancy
-    - cron: "0 11 * * *" # daily, 11:00 UTC — remove expired offer posts
+  # schedule:
+  #   - cron: "0 10 * * 1" # weekly, Monday 10:00 UTC — topic dormancy
+  #   - cron: "0 11 * * *" # daily, 11:00 UTC — remove expired offer posts
   workflow_dispatch:
     inputs:
       job:

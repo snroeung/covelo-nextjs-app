@@ -94,6 +94,31 @@ export function isTripArchived(trip: Pick<Trip, 'end_date'>, now: Date = new Dat
   return end < today;
 }
 
+// ─── Scheduling ───────────────────────────────────────────────────────────────
+
+/** True when `date` already holds an activity with this name (case-insensitive). */
+export function isOnDay(trip: Pick<Trip, 'itinerary_days'>, date: string, name: string): boolean {
+  const key = name.toLowerCase();
+  return ((trip.itinerary_days ?? {})[date] ?? []).some((a) => a.name.toLowerCase() === key);
+}
+
+/**
+ * Move an activity from the unscheduled pool onto a day as one change, so the
+ * add and the pool removal are saved together. Returns the trip unchanged when
+ * the activity isn't in the pool or the day already has one with that name
+ * (the pool copy is kept, nothing is duplicated).
+ */
+export function scheduleFromPool(trip: Trip, date: string, activityId: string): Trip {
+  const activity = (trip.activities ?? []).find((a) => a.id === activityId);
+  if (!activity || isOnDay(trip, date, activity.name)) return trip;
+  const days = trip.itinerary_days ?? {};
+  return {
+    ...trip,
+    activities: (trip.activities ?? []).filter((a) => a.id !== activityId),
+    itinerary_days: { ...days, [date]: [...(days[date] ?? []), activity] },
+  };
+}
+
 // ─── localStorage helpers (used when the user is not signed in) ───────────────
 
 const STORAGE_KEY    = 'covelo_trips';
