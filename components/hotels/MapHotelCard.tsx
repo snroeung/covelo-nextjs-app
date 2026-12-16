@@ -145,7 +145,7 @@ export function MapHotelCard({
           onClick={onAdd}
           className={`text-xs font-bold px-3 min-h-11 rounded-lg transition-colors ${
             saved
-              ? 'bg-transparent text-gph-dark-muted cursor-default'
+              ? `bg-transparent ${muted} cursor-default`
               : isDark ? 'bg-cv-lime-500 text-cv-navy-900 hover:bg-cv-lime-400' : 'bg-cv-navy-900 text-white hover:bg-cv-navy-800'
           }`}
         >

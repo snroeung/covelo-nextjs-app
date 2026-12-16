@@ -21,7 +21,7 @@ import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
 import type { GuestsValue } from '@/components/inputs/GuestsDropdown';
 import type { Trip, TripTravelers } from '@/lib/trips';
@@ -266,6 +266,8 @@ export default function TripDetailPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     queryFn: () => trpc.stays.search.mutate(hotelSearch!) as Promise<any[]>,
     enabled: hotelSearchOn && !!hotelSearch,
+    // Keep the last results (pins + panel) on screen while a panned viewport loads.
+    placeholderData: keepPreviousData,
     staleTime: 15 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     retry: 1,
