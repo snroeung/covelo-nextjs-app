@@ -15,7 +15,7 @@ vi.mock('@/lib/feature-flags', () => ({
 
 import { redis } from '@/lib/redis';
 import { isEnabled } from '@/lib/feature-flags';
-import { getAirportsForQuery, getHotelGoogleReviews, getNearestAirport, getPlaceLatLng, getPlacePhoto } from '@/lib/places';
+import { getAirportsForQuery, getHotelGoogleReviews, getNearestAirport, getPlaceLatLng, getPlacePhoto, getNearbyPlaces } from '@/lib/places';
 
 // Places API (New): Autocomplete is POST, Place Details is GET v1/places/:id.
 const AUTOCOMPLETE_URL = 'https://places.googleapis.com/v1/places:autocomplete';
@@ -532,5 +532,42 @@ describe('getNearestAirport', () => {
     server.use(http.post(AUTOCOMPLETE_URL, () => HttpResponse.json({ suggestions: [] })));
 
     await expect(getNearestAirport('Nowhereville')).rejects.toThrow('No airport found for "Nowhereville"');
+  });
+});
+
+// ── getNearbyPlaces (Nearby Search New) ──────────────────────────────────────
+
+describe('getNearbyPlaces', () => {
+  const NEARBY_URL = 'https://places.googleapis.com/v1/places:searchNearby';
+
+  it('maps results, proxies photos, uses category types + radius, and never touches Redis', async () => {
+    let body: Record<string, unknown> = {};
+    let mask: string | null = null;
+    server.use(http.post(NEARBY_URL, async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>;
+      mask = request.headers.get('X-Goog-FieldMask');
+      return HttpResponse.json({ places: [
+        { id: 'p1', displayName: { text: 'Louvre' }, formattedAddress: 'Rue de Rivoli', location: { latitude: 48.86, longitude: 2.33 },
+          primaryTypeDisplayName: { text: 'Art museum' }, photos: [{ name: 'places/p1/photos/ph1' }] },
+        { id: 'p2', displayName: { text: 'No coords' } },
+      ] });
+    }));
+
+    const out = await getNearbyPlaces(48.85, 2.35, 3000, 'attractions');
+
+    expect(out).toEqual([{
+      id: 'p1', name: 'Louvre', address: 'Rue de Rivoli', lat: 48.86, lng: 2.33,
+      kind: 'Art museum', photoUrl: '/api/place-photo?ref=places%2Fp1%2Fphotos%2Fph1',
+    }]);
+    expect((body.includedTypes as string[])).toContain('museum');
+    expect((body.locationRestriction as { circle: { radius: number } }).circle.radius).toBe(3000);
+    expect(mask).not.toMatch(/rating/);
+    expect(redis.get).not.toHaveBeenCalled();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('throws when Google rejects the request', async () => {
+    server.use(http.post(NEARBY_URL, () => new HttpResponse(null, { status: 403 })));
+    await expect(getNearbyPlaces(0, 0, 1000, 'food')).rejects.toThrow(/403/);
   });
 });

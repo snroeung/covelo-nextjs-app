@@ -18,6 +18,8 @@ import { MapHotelCard } from '@/components/hotels/MapHotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { TravelPill } from '@/components/trips/TravelPill';
+import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
+import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
 import { useQuery } from '@tanstack/react-query';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
@@ -291,6 +293,57 @@ export default function TripDetailPage() {
         price: total ? `$${Math.round(total / nights)}` : undefined,
       };
     }), [hotelResults]);
+
+  // ── Places near the map — the expanded view's default results panel. "Add stop to
+  //    Day N" sets `addToDay`, so the panel adds straight onto that day. ────────
+  const NEARBY_CATEGORIES: { id: NearbyCategory; label: string }[] = [
+    { id: 'attractions', label: 'Things to do' },
+    { id: 'food', label: 'Food' },
+    { id: 'nightlife', label: 'Nightlife' },
+    { id: 'shopping', label: 'Shopping' },
+  ];
+  const [addToDay, setAddToDay] = useState<string | null>(null);
+  const [nearbyCategory, setNearbyCategory] = useState<NearbyCategory>('attractions');
+  // The result the user clicked — its pin stays highlighted until they pick another.
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [addedPlaceIds, setAddedPlaceIds] = useState<Set<string>>(new Set());
+  const nearbyCenter = viewportSearch ?? destinationSearch;
+  const nearbyQuery = useQuery({
+    queryKey: ['trip.places.nearby', nearbyCenter?.latitude, nearbyCenter?.longitude, nearbyCenter?.radius, nearbyCategory],
+    queryFn: () => trpc.places.nearby.query({
+      lat: nearbyCenter!.latitude,
+      lng: nearbyCenter!.longitude,
+      radiusM: Math.min(50_000, Math.max(100, Math.round(nearbyCenter!.radius * 1000))),
+      category: nearbyCategory,
+    }),
+    enabled: mapExpanded && !hotelSearchOn && !!nearbyCenter,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
+  });
+  const nearbyPlaces: NearbyPlace[] = useMemo(() => nearbyQuery.data ?? [], [nearbyQuery.data]);
+  const placeMarkers: HotelMarker[] = useMemo(
+    () => nearbyPlaces.map((p) => ({ id: p.id, lng: p.lng, lat: p.lat, label: p.name, data: { address: p.address, photoUrl: p.photoUrl } })),
+    [nearbyPlaces],
+  );
+
+  function openPlacesForDay(date: string) {
+    setAddToDay(date);
+    setHotelSearchOn(false);
+    setMapExpanded(true);
+  }
+
+  function addNearbyPlace(place: NearbyPlace) {
+    if (!trip) return;
+    const id = addActivity(trip.id, place.name, place.address, { lat: place.lat, lng: place.lng });
+    // Same-tick updaters run in order, so the pool activity exists when it's scheduled.
+    if (addToDay) scheduleActivityFromPool(trip.id, addToDay, id);
+    if (place.photoUrl) {
+      if (addToDay) patchItineraryActivity(trip.id, addToDay, id, { photo_url: place.photoUrl });
+      else patchActivity(trip.id, id, { photo_url: place.photoUrl });
+    }
+    setAddedPlaceIds((prev) => new Set(prev).add(place.id));
+  }
 
   const handleHotelMarkerClick = (id: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -583,13 +636,18 @@ export default function TripDetailPage() {
               const activityId = addActivity(trip.id, name, storedAddress, {
                 lat: pin.lat, lng: pin.lng, pin_id: actions.isSaved ? pin.id : undefined,
               });
+              // Opened from a day's "Add stop": land it on that day, not the pool.
+              if (addToDay) scheduleActivityFromPool(trip.id, addToDay, activityId);
+              const patchPhoto = (url: string) => addToDay
+                ? patchItineraryActivity(trip.id, addToDay, activityId, { photo_url: url })
+                : patchActivity(trip.id, activityId, { photo_url: url });
               playAddedAnimation(activityId, { x: rect.left + rect.width / 2, y: rect.top });
               try {
                 if (photoUrl) {
-                  patchActivity(trip.id, activityId, { photo_url: photoUrl });
+                  patchPhoto(photoUrl);
                 } else {
                   const url = await trpc.places.getPhoto.query({ name, address: coords });
-                  if (url) patchActivity(trip.id, activityId, { photo_url: url });
+                  if (url) patchPhoto(url);
                 }
               } catch {
                 /* photo is best-effort — the activity is already saved */
@@ -631,15 +689,7 @@ export default function TripDetailPage() {
                 Remove pin
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={actions.savePin}
-              className={btn('secondary', 'md', 'w-full text-xs! mt-2')}
-            >
-              Save pin to trip
-            </button>
-          )}
+          ) : null}
         </div>
       </>
     );
@@ -1402,7 +1452,9 @@ export default function TripDetailPage() {
                 )}
 
                 <button
-                  className={`mt-3 w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border-2 border-dashed text-xs font-medium transition-colors ${
+                  type="button"
+                  onClick={() => openPlacesForDay(date)}
+                  className={`mt-3 w-full min-h-11 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border-2 border-dashed text-xs font-medium transition-colors ${
                     isDark ? 'border-gph-dark-line text-gph-dark-muted hover:border-gph-dark-muted hover:text-gph-dark-ink' : 'border-gray-200 text-gray-600 hover:border-gray-500 hover:text-gray-800'
                   }`}
                 >
@@ -1453,7 +1505,8 @@ export default function TripDetailPage() {
 
             {mapControls}
 
-            <div className={`h-[480px] relative rounded-xl overflow-hidden border ${borderCls}`}>
+            {/* inert while the overlay covers it: two live maps would duplicate the "Map" landmark */}
+            <div inert={mapExpanded} className={`h-[480px] relative rounded-xl overflow-hidden border ${borderCls}`}>
               <GeoMap
                 markerVariant="dot"
                 lat={trip.destination_lat}
@@ -1498,7 +1551,7 @@ export default function TripDetailPage() {
                   <span className={`text-[10px] font-mono font-semibold ${muted}`}>{(trip.pins ?? []).length} pin{(trip.pins ?? []).length !== 1 ? 's' : ''} · click the map to add stops</span>
                 </div>
                 <button
-                  onClick={() => setMapExpanded(false)}
+                  onClick={() => { setMapExpanded(false); setAddToDay(null); setSelectedPlaceId(null); }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                     isDark ? 'border-gph-dark-line text-gph-dark-ink hover:bg-gph-dark-linesoft' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                   }`}
@@ -1512,8 +1565,30 @@ export default function TripDetailPage() {
               <div className={`shrink-0 px-5 pt-3 border-b ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>{mapControls}</div>
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
-                {hotelSearchOn && hotelSearch && (
+                {hotelSearch && (
                   <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
+                    <div className={`shrink-0 px-4 py-2 border-b ${dividerCls}`} role="tablist" aria-label="Results type">
+                      <div className={`flex p-0.5 rounded-lg ${isDark ? 'bg-gph-dark-linesoft' : 'bg-gray-100'}`}>
+                        {([['places', 'Places', false], ['hotels', 'Hotels', true]] as const).map(([id, label, on]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={hotelSearchOn === on}
+                            onClick={() => setHotelSearchOn(on)}
+                            className={`flex-1 min-h-11 rounded-md text-xs font-semibold transition-colors ${
+                              hotelSearchOn === on
+                                ? isDark ? 'bg-gph-dark-card text-gph-dark-ink shadow-sm' : 'bg-white text-gray-900 shadow-sm'
+                                : isDark ? 'text-gph-dark-muted' : 'text-gray-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {hotelSearchOn ? (
+                      <>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
                         Hotels in this area
@@ -1546,6 +1621,67 @@ export default function TripDetailPage() {
                         })
                       )}
                     </div>
+                      </>
+                    ) : (
+                      <>
+                    <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
+                            {addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Places in this area'}
+                          </p>
+                          <p className={`text-xs mt-0.5 ${muted}`}>
+                            {nearbyQuery.isFetching ? 'Searching…' : `${nearbyPlaces.length} place${nearbyPlaces.length === 1 ? '' : 's'} within ${Math.round(nearbyCenter?.radius ?? 0)} km`}
+                          </p>
+                        </div>
+                        {addToDay && (
+                          <button type="button" onClick={() => setAddToDay(null)} className={`shrink-0 min-h-11 px-2 text-[11px] font-medium ${muted} hover:underline`}>
+                            Clear day
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5 mt-2 overflow-x-auto pb-1" role="tablist" aria-label="Place category">
+                        {NEARBY_CATEGORIES.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={nearbyCategory === c.id}
+                            onClick={() => { setNearbyCategory(c.id); }}
+                            className={`shrink-0 min-h-11 px-3 rounded-full text-[11px] font-semibold transition-colors ${
+                              nearbyCategory === c.id ? 'bg-lime-500 text-black' : `border ${borderCls} ${ink}`
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3" data-testid="nearby-results">
+                      {nearbyQuery.isFetching ? (
+                        <HotelsLoading />
+                      ) : nearbyQuery.isError ? (
+                        <p className={`text-xs py-10 text-center ${muted}`}>Couldn&apos;t load places. Pan the map to retry.</p>
+                      ) : nearbyPlaces.length === 0 ? (
+                        <p className={`text-xs py-10 text-center ${muted}`}>No places found here. Zoom out or try another category.</p>
+                      ) : (
+                        nearbyPlaces.map((p) => (
+                          <NearbyPlaceCard
+                            key={p.id}
+                            place={p}
+                            active={highlightedHotelId === p.id || selectedPlaceId === p.id}
+                            added={addedPlaceIds.has(p.id)}
+                            addLabel={addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Add to trip'}
+                            onAdd={() => addNearbyPlace(p)}
+                            onSelect={() => setSelectedPlaceId(p.id)}
+                            onHoverStart={() => setHighlightedHotelId(p.id)}
+                            onHoverEnd={() => setHighlightedHotelId((cur) => (cur === p.id ? null : cur))}
+                          />
+                        ))
+                      )}
+                    </div>
+                      </>
+                    )}
                   </aside>
                 )}
 
@@ -1563,13 +1699,12 @@ export default function TripDetailPage() {
                     enableSearch
                     enablePoiPopup
                     showPinTabs
-                    pinTabsAction={hotelSearchToggle}
                     draggableMarkers
                     renderPinCard={renderTripPinCard}
                     zoomControls="hover-buttons"
-                    hotelMarkers={hotelMarkers}
-                    onHotelMarkerClick={handleHotelMarkerClick}
-                    highlightedHotelId={highlightedHotelId}
+                    hotelMarkers={hotelSearchOn ? hotelMarkers : placeMarkers}
+                    onHotelMarkerClick={hotelSearchOn ? handleHotelMarkerClick : (id) => { setHighlightedHotelId(id); setSelectedPlaceId(id); }}
+                    highlightedHotelId={hotelSearchOn ? highlightedHotelId : (highlightedHotelId ?? selectedPlaceId)}
                     onViewportSearch={handleViewportSearch}
                     routeStops={routeStops}
                     routeGeometry={routeGeometry}

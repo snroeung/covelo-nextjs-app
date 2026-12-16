@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { flaggedProcedure, router } from '@/server/trpc';
 import { isEnabled } from '@/lib/feature-flags';
-import { getPlaceAutocomplete, getAirportsForQuery, getPlaceLatLng, getNearestAirport, getPlacePhoto, getHotelGoogleReviews } from '@/lib/places';
+import { getPlaceAutocomplete, getAirportsForQuery, getPlaceLatLng, getNearestAirport, getPlacePhoto, getHotelGoogleReviews, getNearbyPlaces } from '@/lib/places';
 import { geocodeText } from '@/lib/geocode';
 import { getDirections } from '@/lib/directions';
 import { getTravelTime } from '@/lib/routes';
@@ -99,6 +99,23 @@ export const placesRouter = router({
       const ref = await getPlacePhoto(name, address);
       if (!ref) return null;
       return `/api/place-photo?ref=${encodeURIComponent(ref)}`;
+    }),
+
+  /**
+   * Places near a point by category — feeds the trip planner's expanded-map results
+   * panel. Not cached server-side (Google terms); the client holds it per session.
+   * Empty list when the Places integration is off.
+   */
+  nearby: flaggedProcedure("api:places")
+    .input(z.object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      radiusM: z.number().min(100).max(50000),
+      category: z.enum(['attractions', 'food', 'nightlife', 'shopping']),
+    }))
+    .query(async ({ input: { lat, lng, radiusM, category } }) => {
+      if (!isEnabled("integration:google-places:places")) return [];
+      return getNearbyPlaces(lat, lng, radiusM, category);
     }),
 
   /**

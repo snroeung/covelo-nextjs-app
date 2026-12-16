@@ -52,15 +52,13 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(pinCard).not.toBeVisible();
   });
 
-  test('switching between pins shows each pin\'s own data, not the previously selected pin\'s', async ({ page }) => {
+  test('a searched place opens a preview card with no save-pin button, and switching to a saved pin shows its own data', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
     await page.goto(tripUrl!);
 
     const tabs = pinTabs(page);
     await tabs.first().waitFor({ state: 'visible', timeout: 15_000 });
-    const defaultLabel = await tabs.first().getAttribute('title');
 
-    // Add a second, unrelated pin via map search.
     const searchInput = page.getByPlaceholder('Search a place to add…');
     await searchInput.fill('Eiffel Tower');
     const firstResult = page.getByRole('button').filter({ hasText: /Eiffel/i }).first();
@@ -71,20 +69,14 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(pinCard).toBeVisible({ timeout: 10_000 });
     await expect(pinCard).toContainText(/Eiffel/i);
 
-    // A searched place is a transient preview until saved — then it becomes a tab.
+    // Searched places are previews only: add to the trip, never "save pin".
+    await expect(pinCard.getByRole('button', { name: /save pin to trip/i })).toHaveCount(0);
     await expect(tabs).toHaveCount(1);
-    await pinCard.getByRole('button', { name: /save pin to trip/i }).click();
-    await expect(tabs).toHaveCount(2);
 
-    // Switch back to the original pin — its card must show its own data, not Eiffel Tower's.
+    // The saved pin's card must show its own data, not Eiffel Tower's.
     await tabs.first().click();
     await expect(pinCard).toBeVisible({ timeout: 10_000 });
     await expect(pinCard).not.toContainText(/Eiffel/i);
-
-    // Switch forward again — must show Eiffel Tower's data again, not the default pin's.
-    await tabs.last().click();
-    await expect(pinCard).toContainText(/Eiffel/i, { timeout: 10_000 });
-    if (defaultLabel) await expect(pinCard).not.toContainText(defaultLabel);
   });
 
   test('"Add to trip" adds the pin as an unscheduled activity', async ({ page }) => {

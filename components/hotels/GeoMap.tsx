@@ -103,6 +103,8 @@ export interface HotelMarker {
   lat: number;
   label: string;
   price?: string; // short price badge, e.g. "$434"
+  /** Place details (address/photo). When set, clicking the marker opens the shared pin card with them. */
+  data?: { address?: string; photoUrl?: string | null };
 }
 
 // POI label layers present in both streets-v12 and dark-v11
@@ -153,6 +155,10 @@ const HOTEL_MARKER_CSS = [
   'font:700 11px/1 var(--font-geist-sans), system-ui, sans-serif', 'white-space:nowrap',
   'box-shadow:0 2px 8px rgba(0,0,0,0.35)', 'cursor:pointer', 'transition:all .12s',
 ].join(';');
+
+// Map-pin glyph for markers without a price badge (static markup, no user input).
+const MARKER_PIN_SVG =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 119.5 9 2.5 2.5 0 0112 11.5z"/></svg>';
 
 // The hotel currently selected/hovered in the results panel.
 const HOTEL_MARKER_ACTIVE_CSS = [
@@ -422,10 +428,12 @@ export function GeoMap({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hotelMarkersRef = useRef<any[]>([]);
   const onHotelMarkerClickRef = useRef(onHotelMarkerClick);
+  const renderPinCardRef = useRef(renderPinCard);
   const onViewportSearchRef = useRef(onViewportSearch);
   const viewportDebRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     onHotelMarkerClickRef.current = onHotelMarkerClick;
+    renderPinCardRef.current = renderPinCard;
     onViewportSearchRef.current = onViewportSearch;
   });
   const circleSourceIdsRef = useRef<string[]>([]);
@@ -851,10 +859,15 @@ export function GeoMap({
         const el = document.createElement('div');
         el.style.cssText = h.id === highlightedHotelId ? HOTEL_MARKER_ACTIVE_CSS : HOTEL_MARKER_CSS;
         el.title = h.label;
-        el.textContent = h.price ? h.price : '🏨';
+        if (h.price) el.textContent = h.price;
+        else el.innerHTML = MARKER_PIN_SVG; // no price (places): a plain pin, no emoji
         el.addEventListener('click', (e) => {
           e.stopPropagation();
           onHotelMarkerClickRef.current?.(h.id);
+          if (h.data && renderPinCardRef.current) {
+            // Same card as a map click / search result — one place card, never two.
+            setOpenPin({ id: `place:${h.id}`, label: h.label, lat: h.lat, lng: h.lng, data: h.data });
+          }
         });
         const marker = new mapboxgl.Marker({ element: el, offset: [0, h.id === highlightedHotelId ? -2 : 0] }).setLngLat([h.lng, h.lat]).addTo(map);
         if (h.id === highlightedHotelId) el.style.zIndex = '10';
