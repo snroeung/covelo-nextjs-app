@@ -737,7 +737,25 @@ export default function TripPlannerPage() {
             className="absolute bottom-0 left-0 right-0 z-30 border-t"
             style={{ background: cardColor, borderColor: lineColor }}
           >
-            <div role="tablist" aria-label="Trips" className="flex items-center gap-2 px-5 pt-2">
+            <div
+              role="tablist"
+              aria-label="Trips"
+              className="flex items-center gap-2 px-5 pt-2"
+              onKeyDown={(e) => {
+                const order = ['active', 'archived'] as const;
+                const i = order.indexOf(railTab);
+                const next =
+                  e.key === 'ArrowRight' ? order[(i + 1) % order.length]
+                  : e.key === 'ArrowLeft' ? order[(i - 1 + order.length) % order.length]
+                  : e.key === 'Home' ? order[0]
+                  : e.key === 'End' ? order[order.length - 1]
+                  : null;
+                if (!next) return;
+                e.preventDefault();
+                setRailTab(next);
+                document.getElementById(`rail-tab-${next}`)?.focus();
+              }}
+            >
               {([
                 { id: 'active',   label: '↗ CONTINUE PLANNING', count: `${activeTrips.length} ACTIVE` },
                 { id: 'archived', label: '⌛ ARCHIVED',          count: `${archivedTrips.length} PAST` },
@@ -750,7 +768,8 @@ export default function TripPlannerPage() {
                     role="tab"
                     id={`rail-tab-${t.id}`}
                     aria-selected={selected}
-                    aria-controls={`rail-panel-${t.id}`}
+                    aria-controls={selected ? `rail-panel-${t.id}` : undefined}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => setRailTab(t.id)}
                     className="min-h-11 px-3 flex items-center gap-3 text-[10px] font-mono tracking-widest border-b-2 -mb-px"
                     style={{

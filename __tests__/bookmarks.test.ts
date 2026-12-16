@@ -55,6 +55,15 @@ describe('updateBookmark (booking dates)', () => {
     expect(getBookmarksForTrip('t1')[0].booking).toBeUndefined();
   });
 
+  it('clamps a check-out before the check-in to the check-in day', () => {
+    const bm = addBookmark({ trip_id: 't1', type: 'hotel', item_id: 'acc_1', title: 'Hotel A', data: {} });
+
+    updateBookmark(bm.id, { booking: { check_in: '2026-12-05', check_out: '2026-12-02', room_type: 'King' } });
+    const booking = getBookmarksForTrip('t1')[0].booking!;
+    expect(booking).toEqual({ check_in: '2026-12-05', check_out: '2026-12-05', room_type: 'King' });
+    expect(stayPhaseForDay('2026-12-05', booking)).toBe('check-in');
+  });
+
   it('only touches the targeted bookmark', () => {
     const a = addBookmark({ trip_id: 't1', type: 'hotel', item_id: 'acc_a', title: 'A', data: {} });
     addBookmark({ trip_id: 't1', type: 'hotel', item_id: 'acc_b', title: 'B', data: {} });

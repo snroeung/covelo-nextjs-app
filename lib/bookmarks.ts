@@ -73,7 +73,12 @@ export function removeBookmark(id: string): void {
 }
 
 export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking'>>): void {
-  persist(load().map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const booking = patch.booking;
+  // Keep the check_out ≥ check_in invariant: an inverted range would hide the stay from every day.
+  const safe = booking && booking.check_out < booking.check_in
+    ? { ...patch, booking: { ...booking, check_out: booking.check_in } }
+    : patch;
+  persist(load().map((b) => (b.id === id ? { ...b, ...safe } : b)));
 }
 
 export function getBookmarksForTrip(trip_id: string): Bookmark[] {

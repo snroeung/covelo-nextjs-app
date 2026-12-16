@@ -215,4 +215,31 @@ test.describe.serial('Trip planner detail page', () => {
     ).toHaveCount(0, { timeout: 10_000 });
     await expect(page.getByTestId('todo-activity')).toHaveCount(countBefore - 1);
   });
+  test('the trips rail tabs switch with the arrow, Home and End keys', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto('/trip-planner');
+
+    const tabs = page.getByRole('tablist', { name: 'Trips' });
+    const active = tabs.getByRole('tab', { name: /continue planning/i });
+    const archived = tabs.getByRole('tab', { name: /archived/i });
+    await expect(active).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });
+    await expect(archived).toHaveAttribute('tabindex', '-1');
+    await expect(archived).not.toHaveAttribute('aria-controls', /.+/);
+
+    await active.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(archived).toHaveAttribute('aria-selected', 'true');
+    await expect(archived).toBeFocused();
+    await expect(page.getByRole('tabpanel')).toHaveAttribute('id', 'rail-panel-archived');
+
+    await page.keyboard.press('Home');
+    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(active).toBeFocused();
+
+    await page.keyboard.press('End');
+    await expect(archived).toBeFocused();
+
+    const results = await new AxeBuilder({ page }).include('[role="tablist"]').analyze();
+    expect(results.violations).toEqual([]);
+  });
 });
