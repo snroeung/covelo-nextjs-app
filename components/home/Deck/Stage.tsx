@@ -7,17 +7,23 @@ import { StageScreens } from './screens/StageScreens';
 // by the camera. inert + aria-hidden + pointer-events:none — never focusable,
 // never announced. The 1100×600 content shows through a window (`win`): 1100×600
 // on desktop, 620×700 on mobile.
+const STAGE_PAD = 24; // green board inset — kept equal on every side
+
 export function Stage({ state, win, url, containerW, id }: {
   state: DeckState; win: Win; url: string; containerW: number; id: string;
 }) {
-  const sc = Math.min((containerW || win.w) / win.w, 1.2);
+  // The mockup is scaled from the top-left, so its width must fit the board's
+  // inner width (measured width minus both insets); scaling off the full width
+  // let it bleed past the right inset.
+  const avail = (containerW || win.w + STAGE_PAD * 2) - STAGE_PAD * 2;
+  const sc = Math.min(avail / win.w, 1.2);
   const { tx, ty, z } = clampTranslate(state.cam, win);
 
   return (
     <div
       style={{
         background: 'color-mix(in srgb, var(--gph-accent-green) 7%, var(--gph-bg))',
-        padding: 24,
+        padding: STAGE_PAD,
         borderRadius: 14,
       }}
     >

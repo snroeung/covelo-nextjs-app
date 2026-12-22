@@ -13,6 +13,28 @@ export interface Bookmark {
   saved_at: string;    // ISO timestamp
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: any;           // raw offer / searchResult for future use
+  booking?: HotelBooking; // set when the user marks a hotel booked
+}
+
+/** The nights a booked hotel covers — "YYYY-MM-DD", check_out ≥ check_in. */
+export interface HotelBooking {
+  check_in: string;
+  check_out: string;
+  room_type?: string; // user-entered, e.g. "Deluxe King, non-refundable"
+}
+
+export type StayPhase = 'check-in' | 'staying' | 'check-out';
+
+/**
+ * Where a day falls in a hotel stay, or null if the stay doesn't touch it.
+ * The check-in day reads "Check-in", the check-out day "Check-out", and every
+ * day in between "Staying". A same-day stay is just a check-in.
+ */
+export function stayPhaseForDay(date: string, booking: HotelBooking): StayPhase | null {
+  if (date < booking.check_in || date > booking.check_out) return null;
+  if (date === booking.check_in) return 'check-in';
+  if (date === booking.check_out) return 'check-out';
+  return 'staying';
 }
 
 const KEY = 'covelo_bookmarks';
@@ -48,6 +70,15 @@ export function addBookmark(input: Omit<Bookmark, 'id' | 'saved_at'>): Bookmark 
 
 export function removeBookmark(id: string): void {
   persist(load().filter((b) => b.id !== id));
+}
+
+export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking'>>): void {
+  const booking = patch.booking;
+  // Keep the check_out ≥ check_in invariant: an inverted range would hide the stay from every day.
+  const safe = booking && booking.check_out < booking.check_in
+    ? { ...patch, booking: { ...booking, check_out: booking.check_in } }
+    : patch;
+  persist(load().map((b) => (b.id === id ? { ...b, ...safe } : b)));
 }
 
 export function getBookmarksForTrip(trip_id: string): Bookmark[] {

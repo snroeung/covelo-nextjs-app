@@ -19,7 +19,7 @@ import { appRouter } from '@/server/routers/_app';
 const payload = (q: Query) => q.payload as Record<string, unknown>;
 
 const offerRow = (over: Record<string, unknown> = {}) => ({
-  id: OFFER1, issuer: 'bilt', transfer_partner: 'World of Hyatt', bonus_pct: 30, end_date: '2026-11-30', active: true,
+  id: OFFER1, issuer: 'bilt', transfer_partner: 'World of Hyatt', bonus_pct: 30, end_date: '2999-12-31', active: true,
   post_to_board: false, board_topic: null, board_post_title: null, board_post_body: null, ...over,
 });
 
@@ -41,7 +41,7 @@ function setup(saved: Record<string, unknown>, over: Record<string, Handler> = {
 const boardCalls = (db: ReturnType<typeof setup>) => db.log.filter((q) => q.table.startsWith('board_'));
 const caller = () => appRouter.createCaller({});
 
-const base = { issuer: 'bilt' as const, transfer_partner: 'World of Hyatt', bonus_pct: 30, start_date: '2026-10-01', end_date: '2026-11-30' };
+const base = { issuer: 'bilt' as const, transfer_partner: 'World of Hyatt', bonus_pct: 30, start_date: '2026-10-01', end_date: '2099-11-30' };
 const board = { post_to_board: true, board_topic: 'Transfer bonuses', board_post_title: 'Bilt → Hyatt +30%', board_post_body: 'Instant.' };
 
 beforeEach(() => {
@@ -129,14 +129,14 @@ describe('updateTransferBonus', () => {
 });
 
 describe('spending bonuses', () => {
-  const spendingRow = { id: OFFER1, issuer: 'chase', merchant_name: 'Delta', bonus_multiplier: 75, bonus_type: 'dollar_amount', end_date: '2026-10-31', ...board };
+  const spendingRow = { id: OFFER1, issuer: 'chase', merchant_name: 'Delta', bonus_multiplier: 75, bonus_type: 'dollar_amount', end_date: '2099-10-31', ...board };
 
   it('create and update sync against the spending table', async () => {
     const db = setup(offerRow(), {
       spending_bonuses: (q) => (q.action === 'insert' || q.action === 'update' ? { data: spendingRow } : undefined),
     });
     await caller().offers.admin.createSpendingBonus({
-      issuer: 'chase', merchant_name: 'Delta', bonus_multiplier: 75, bonus_type: 'dollar_amount', card_ids: [], start_date: '2026-10-01', end_date: '2026-10-31', ...board,
+      issuer: 'chase', merchant_name: 'Delta', bonus_multiplier: 75, bonus_type: 'dollar_amount', card_ids: [], start_date: '2026-10-01', end_date: '2099-10-31', ...board,
     });
     expect(payload(db.of('board_posts', 'insert')[0])).toMatchObject({ offer_table: 'spending_bonuses' });
 

@@ -347,6 +347,21 @@ select:not([multiple]):not([size]) {
   100% { box-shadow: 0 0 0 3px transparent; }
 }
 
+/* Trip planner: the "added to trip" badge pops at the Add button and lifts off
+   toward the Things-to-Do list. Positioned fixed at the button's rect; the
+   translate keeps it centred on that point while it rises and fades. */
+.cv-flyto { animation: cv-flyto 850ms cubic-bezier(0.22, 0.61, 0.36, 1) 1 both; }
+@keyframes cv-flyto {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  15%  { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  32%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 130px)) scale(0.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-flyto { animation: none; display: none; }
+  .cv-landed { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cv-sk, .cv-stg, .cv-dot, .cv-pxspin, .cv-plane, .cv-track::after, .cv-resweep::before, .cv-pin, .cv-scan,
   .cv-tile, .cv-road, .cv-park, .cv-water, .cv-ping::before, .cv-ping::after, .cv-mtrack > i, .cv-hair > i, .cv-landed { animation: none; }

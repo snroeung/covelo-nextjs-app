@@ -44,6 +44,7 @@ export interface TripPin {
   label: string;
   lng: number;
   lat: number;
+  radius?: number; // search-area radius in metres; see DEFAULT_PIN_RADIUS in lib/geo.ts
 }
 
 export interface Activity {
@@ -51,6 +52,9 @@ export interface Activity {
   name: string;
   address: string;
   added_at: string; // ISO timestamp
+  lat?: number;                         // origin coordinates (from the pin it was added from)
+  lng?: number;                         // — required for plotting the activity on the day route
+  pin_id?: string;                      // the saved pin this activity came from, if any
   photo_url?: string;
   time?: string;                        // "HH:MM" — scheduled time in itinerary
   duration?: string;                    // e.g. "1h", "30m", "2h 30m"
@@ -74,6 +78,45 @@ export interface Trip {
   itinerary_days?: Record<string, Activity[]>; // "YYYY-MM-DD" → activities assigned to that day
   user_id: string;
   created_at: string;  // ISO timestamp
+}
+
+// ─── Archive status ───────────────────────────────────────────────────────────
+
+/**
+ * A trip is archived once its end date has passed. The trip stays active
+ * through the whole of its end date (boundary is inclusive): only when today
+ * (at local midnight) is strictly after end_date is it archived.
+ */
+export function isTripArchived(trip: Pick<Trip, 'end_date'>, now: Date = new Date()): boolean {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const end = new Date(trip.end_date + 'T00:00:00');
+  return end < today;
+}
+
+// ─── Scheduling ───────────────────────────────────────────────────────────────
+
+/** True when `date` already holds an activity with this name (case-insensitive). */
+export function isOnDay(trip: Pick<Trip, 'itinerary_days'>, date: string, name: string): boolean {
+  const key = name.toLowerCase();
+  return ((trip.itinerary_days ?? {})[date] ?? []).some((a) => a.name.toLowerCase() === key);
+}
+
+/**
+ * Move an activity from the unscheduled pool onto a day as one change, so the
+ * add and the pool removal are saved together. Returns the trip unchanged when
+ * the activity isn't in the pool or the day already has one with that name
+ * (the pool copy is kept, nothing is duplicated).
+ */
+export function scheduleFromPool(trip: Trip, date: string, activityId: string): Trip {
+  const activity = (trip.activities ?? []).find((a) => a.id === activityId);
+  if (!activity || isOnDay(trip, date, activity.name)) return trip;
+  const days = trip.itinerary_days ?? {};
+  return {
+    ...trip,
+    activities: (trip.activities ?? []).filter((a) => a.id !== activityId),
+    itinerary_days: { ...days, [date]: [...(days[date] ?? []), activity] },
+  };
 }
 
 // ─── localStorage helpers (used when the user is not signed in) ───────────────
