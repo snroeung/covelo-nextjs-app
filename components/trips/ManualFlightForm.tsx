@@ -12,15 +12,15 @@ import {
 const LABEL = 'flex flex-col gap-1.5 text-[11px] font-semibold text-gph-muted';
 const SECTION = 'font-mono text-[10px] font-bold tracking-[0.12em] text-gph-muted';
 /** A field with a problem: red border and ring, so it stands out among the others. */
-const INVALID = '!border-red-600 ring-2 ring-red-600/15';
-const ERROR_TEXT = 'text-[11px] font-medium text-red-700';
+const INVALID = '!border-gph-danger ring-2 ring-gph-danger/20';
+const ERROR_TEXT = 'text-[11px] font-medium text-gph-danger';
 
 /** The transfer partners' airlines, A to Z, then "Other airline" for anything else. */
 const AIRLINES = partnerAirlines();
 const OTHER = 'other';
 
 function RequiredMark() {
-  return <span aria-hidden className="text-red-700"> *</span>;
+  return <span aria-hidden className="text-gph-danger"> *</span>;
 }
 
 type LegDraft = ManualLeg;
@@ -154,7 +154,7 @@ export function ManualFlightForm({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-gph-ink">Add a flight</h3>
-          <p className="text-[11px] text-gph-muted mt-0.5"><span aria-hidden className="text-red-700">*</span> Required</p>
+          <p className="text-[11px] text-gph-muted mt-0.5"><span aria-hidden className="text-gph-danger">*</span> Required</p>
         </div>
         <div role="group" aria-label="Trip type" className="grid grid-cols-2 p-0.5 rounded-lg bg-gph-bg">
           {([['One way', false], ['Round trip', true]] as const).map(([label, value]) => (
@@ -238,7 +238,7 @@ export function ManualFlightForm({
       </div>
 
       {errorCount > 0 && (
-        <p role="alert" data-testid="manual-flight-error" className="text-sm font-medium text-red-700">
+        <p role="alert" data-testid="manual-flight-error" className="text-sm font-medium text-gph-danger">
           {errorCount === 1 ? 'Fix the highlighted field to save this flight.' : `Fix the ${errorCount} highlighted fields to save this flight.`}
         </p>
       )}

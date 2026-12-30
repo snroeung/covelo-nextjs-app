@@ -6,11 +6,11 @@ import { FIELD } from '@/components/ui/field';
 import { staySpendFieldErrors, type StaySpend } from '@/lib/bookmarks';
 
 const LABEL = 'flex flex-col gap-1.5 text-[11px] font-semibold text-gph-muted';
-const INVALID = '!border-red-600 ring-2 ring-red-600/15';
-const ERROR_TEXT = 'text-[11px] font-medium text-red-700';
+const INVALID = '!border-gph-danger ring-2 ring-gph-danger/20';
+const ERROR_TEXT = 'text-[11px] font-medium text-gph-danger';
 
 function RequiredMark() {
-  return <span aria-hidden className="text-red-700"> *</span>;
+  return <span aria-hidden className="text-gph-danger"> *</span>;
 }
 
 function Toggle<T extends string>({
@@ -82,7 +82,7 @@ export function StaySpendForm({
     <form ref={formRef} noValidate onSubmit={submit} data-testid="stay-spend-form" aria-label={`What you spent at ${hotelName}`} className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-mono text-[10px] font-bold tracking-[0.12em] text-gph-muted">WHAT YOU SPENT</p>
-        <p className="text-[11px] text-gph-muted"><span aria-hidden className="text-red-700">*</span> Required</p>
+        <p className="text-[11px] text-gph-muted"><span aria-hidden className="text-gph-danger">*</span> Required</p>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <label className={LABEL}>
@@ -126,7 +126,7 @@ export function StaySpendForm({
         )}
       </div>
       {errorCount > 0 && (
-        <p role="alert" className="text-sm font-medium text-red-700">
+        <p role="alert" className="text-sm font-medium text-gph-danger">
           {errorCount === 1 ? 'Fix the highlighted field to save this stay.' : 'Fix the 2 highlighted fields to save this stay.'}
         </p>
       )}

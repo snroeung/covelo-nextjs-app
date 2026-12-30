@@ -36,9 +36,9 @@ export function FlightPriceForm({
           placeholder="$312"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'flight-price-error' : undefined}
-          className={`${FIELD} min-h-11 ${error ? '!border-red-600 ring-2 ring-red-600/15' : ''}`}
+          className={`${FIELD} min-h-11 ${error ? '!border-gph-danger ring-2 ring-gph-danger/20' : ''}`}
         />
-        {error && <span id="flight-price-error" data-testid="field-error" className="text-[11px] font-medium text-red-700">{error}</span>}
+        {error && <span id="flight-price-error" data-testid="field-error" className="text-[11px] font-medium text-gph-danger">{error}</span>}
       </label>
       <div className="grid grid-cols-2 md:flex gap-2.5">
         <button type="button" onClick={onCancel} className={btn('secondary', 'md')}>Cancel</button>

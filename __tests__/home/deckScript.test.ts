@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { fitRegion, clampTranslate, ptsForCpp, stepRef } from '@/components/home/Deck/useDeckScript';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { fitRegion, clampTranslate, ptsForCpp } from '@/components/home/Deck/useDeckScript';
 import {
-  CHAPTERS, MOBILE_HOME, DESKTOP_WINDOW, MOBILE_WINDOW,
+  MOBILE_HOME, DESKTOP_WINDOW, MOBILE_WINDOW,
   CPP_BASE, CPP_BONUS, PTS_BASE, PTS_BONUS, type StepId,
 } from '@/components/home/Deck/steps';
 
@@ -72,30 +72,63 @@ describe('ptsForCpp (bonus-math count-up endpoints)', () => {
   });
 });
 
+// CHAPTERS is filtered on ui:search when steps.ts loads, so each case loads it fresh with
+// the flag set, rather than depending on the flag's current setting.
+async function loadDeck(searchOn: boolean) {
+  vi.resetModules();
+  vi.doMock('@/lib/feature-flags', async (importOriginal) => {
+    const real = await importOriginal<typeof import('@/lib/feature-flags')>();
+    return { ...real, isEnabled: (flag: Parameters<typeof real.isEnabled>[0]) => (flag === 'ui:search' ? searchOn : real.isEnabled(flag)) };
+  });
+  const steps = await import('@/components/home/Deck/steps');
+  const deck = await import('@/components/home/Deck/useDeckScript');
+  return { CHAPTERS: steps.CHAPTERS, MOBILE_HOME: steps.MOBILE_HOME, stepRef: deck.stepRef };
+}
+
 describe('chapters / steps data', () => {
-  // Price search is off (ui:search), so the search walkthrough chapter is left out.
-  it('has the expected shape: board and trip planner chapters, 4 / 1 steps', () => {
-    expect(CHAPTERS.map((c) => c.steps.length)).toEqual([4, 1]);
+  afterEach(() => {
+    vi.doUnmock('@/lib/feature-flags');
+    vi.resetModules();
   });
 
-  it('leaves out the search walkthrough while price search is off', () => {
-    expect(CHAPTERS.map((c) => c.name)).not.toContain('Search & compare');
-    const ids = CHAPTERS.flatMap((c) => c.steps.map((s) => s.id));
-    expect(ids.some((id) => id.startsWith('s'))).toBe(false);
+  describe('with price search off', () => {
+    it('has the board and trip planner chapters, 4 / 1 steps', async () => {
+      const { CHAPTERS } = await loadDeck(false);
+      expect(CHAPTERS.map((c) => c.steps.length)).toEqual([4, 1]);
+      expect(CHAPTERS.map((c) => c.name)).not.toContain('Search & compare');
+      expect(CHAPTERS.flatMap((c) => c.steps.map((s) => s.id)).some((id) => id.startsWith('s'))).toBe(false);
+    });
+
+    it('stepRef starts on the board', async () => {
+      const { stepRef } = await loadDeck(false);
+      expect(stepRef(0, 0)).toBe('b1');
+      expect(stepRef(0, 3)).toBe('b4');
+      expect(stepRef(1, 0)).toBe('t1');
+    });
   });
 
-  it('every step id has a mobile home region', () => {
-    const ids = CHAPTERS.flatMap((c) => c.steps.map((s) => s.id));
-    for (const id of ids) expect(MOBILE_HOME[id as StepId]).toBeDefined();
+  describe('with price search on', () => {
+    it('has the search, board and trip planner chapters, 6 / 4 / 1 steps', async () => {
+      const { CHAPTERS } = await loadDeck(true);
+      expect(CHAPTERS.map((c) => c.steps.length)).toEqual([6, 4, 1]);
+      expect(CHAPTERS[0].name).toBe('Search & compare');
+    });
+
+    it('stepRef starts on search', async () => {
+      const { stepRef } = await loadDeck(true);
+      expect(stepRef(0, 0)).toBe('s1');
+      expect(stepRef(1, 0)).toBe('b1');
+      expect(stepRef(2, 0)).toBe('t1');
+    });
   });
 
-  it('stepRef resolves chapter/step indices to the right id', () => {
-    expect(stepRef(0, 0)).toBe('b1');
-    expect(stepRef(0, 3)).toBe('b4');
-    expect(stepRef(1, 0)).toBe('t1');
-  });
-
-  it('durations are positive', () => {
-    for (const c of CHAPTERS) for (const s of c.steps) expect(s.dur).toBeGreaterThan(0);
+  it.each([false, true])('every step id has a mobile home region and a positive duration (search %s)', async (on) => {
+    const { CHAPTERS, MOBILE_HOME } = await loadDeck(on);
+    for (const c of CHAPTERS) {
+      for (const st of c.steps) {
+        expect(MOBILE_HOME[st.id as StepId]).toBeDefined();
+        expect(st.dur).toBeGreaterThan(0);
+      }
+    }
   });
 });

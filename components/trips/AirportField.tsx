@@ -82,7 +82,7 @@ export function AirportField({
       <label htmlFor={id} className={labelClassName}>
         <span>
           {label}
-          {required ? <span aria-hidden className="text-red-700"> *</span> : <span className="font-normal"> (optional)</span>}
+          {required ? <span aria-hidden className="text-gph-danger"> *</span> : <span className="font-normal"> (optional)</span>}
         </span>
       </label>
       <div className="relative mt-1.5">
@@ -111,7 +111,7 @@ export function AirportField({
           className={`${FIELD} min-h-11 pl-9 ${inputClassName}`}
         />
       </div>
-      {error && <span id={errorId} data-testid="field-error" className="mt-1.5 block text-[11px] font-medium text-red-700">{error}</span>}
+      {error && <span id={errorId} data-testid="field-error" className="mt-1.5 block text-[11px] font-medium text-gph-danger">{error}</span>}
       {showList && (
         <ul
           id={listboxId}
