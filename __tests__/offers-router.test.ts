@@ -1,9 +1,5 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest';
 
-vi.mock('@/lib/duffel', () => ({
-  duffel: { offerRequests: { create: vi.fn() }, stays: { search: vi.fn() } },
-}));
-
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
 }));

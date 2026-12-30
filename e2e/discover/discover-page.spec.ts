@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { FLIGHTS_ON } from '../utils/price-search';
 
 test.describe('Discover page — general', () => {
   test('30. page loads with the masthead heading and no leftover category chips', async ({ page }) => {
@@ -91,6 +92,7 @@ test.describe('Discover page — general', () => {
   });
 
   test('36. survives a client-side hop from a results page that warmed the bonuses cache', async ({ page }) => {
+    test.skip(!FLIGHTS_ON, 'Flight price search is off (ui:flights)');
     // Regression: flight/hotel cards and this page share the react-query key
     // 'offers.transferBonuses'. When the card side cached an envelope object
     // instead of the bare array, whichever page mounted second spread a

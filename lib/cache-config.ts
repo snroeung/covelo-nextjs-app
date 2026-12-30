@@ -12,17 +12,6 @@ export const TTL = {
 
 // Typed key builders — take structured params, return the cache key string
 export const cacheKeys = {
-  stayDetails:      (accommodationId: string) =>
-    `stay:details:${accommodationId}`,
-  stayRooms:        (searchResultId: string) =>
-    `stay:rooms:${searchResultId}`,
-  staySearch:       (hash: string) => `stay:search:${hash}`,
-  hotelBedsSearch:  (hash: string) =>
-    `hb:search:${hash}`,
-  flightSearch:     (hash: string) =>
-    `flight:search:${hash}`,
-  flightBoard:      (hash: string) =>
-    `flight:board:${hash}`,
   placeLatLng:      (placeId: string) =>
     `place:latlng:${placeId}`,
   // v2 — stores a Places API (New) photo resource name, not a legacy photo_reference
@@ -62,12 +51,6 @@ export const cacheKeys = {
 
 // Cache entry config — one place to change a TTL
 export const CACHE = {
-  stayDetails:      { ttl: TTL.ONE_DAY },
-  stayRooms:        { ttl: TTL.FIFTEEN_MINUTES },
-  staySearch:       { ttl: TTL.FIFTEEN_MINUTES },
-  hotelBedsSearch:  { ttl: TTL.FIFTEEN_MINUTES },
-  flightSearch:     { ttl: TTL.FIFTEEN_MINUTES },
-  flightBoard:      { ttl: TTL.ONE_DAY },
   placeLatLng:      { ttl: TTL.THIRTY_DAYS },
   placePhoto:       { ttl: TTL.SEVEN_DAYS },
   countryAirports:  { ttl: TTL.ONE_DAY },

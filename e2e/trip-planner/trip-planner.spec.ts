@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { createTestTrip, deleteTestTrip } from '../utils/admin-helpers';
+import { createTestTrip, deleteTestTrip, stubTrpcQuery } from '../utils/admin-helpers';
 
 // Saved-pin tabs above the map. Matched by test id — other titled buttons
 // (e.g. the day-route pills) would otherwise be picked up.
@@ -94,26 +94,37 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
   });
 
-  test('hotel search is off by default; switching it on shows hotel price pins alongside place pins', async ({ page }) => {
+  test('hotels come from the Places panel: no hotel price search, a Hotels chip, and Lodging opens it', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
+    const lodging = {
+      id: 'e2e-lodging', name: 'E2E Harbor Hotel', address: '1 Dock St', lat: 39.95, lng: -75.16,
+      kind: 'Hotel', photoUrl: null,
+    };
+    const categories: string[] = [];
+    await stubTrpcQuery(page, 'places.nearby', (input) => {
+      categories.push(String(input.category));
+      return input.category === 'hotels' ? [lodging] : [];
+    });
     await page.goto(tripUrl!);
 
     await expect(page.getByPlaceholder(/search a place to add/i).first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: /^Hotel$/ })).toHaveCount(0);
-
-    // Hotel search is off by default — no price pins until it's switched on.
-    const hotelSwitch = page.getByRole('switch', { name: /hotel search/i });
-    await expect(hotelSwitch).toHaveAttribute('aria-checked', 'false');
+    // The paid hotel price search is gone: no switch, no price pins.
+    await expect(page.getByRole('switch', { name: /hotel search/i })).toHaveCount(0);
     await expect(page.locator('.mapboxgl-marker').filter({ hasText: /^\$\d/ })).toHaveCount(0);
 
-    await hotelSwitch.click();
-    await expect(hotelSwitch).toHaveAttribute('aria-checked', 'true');
-    await expect(
-      page.locator('.mapboxgl-marker').filter({ hasText: /^\$\d/ }).first(),
-    ).toBeVisible({ timeout: 30_000 });
+    // Lodging section opens the expanded map on the Hotels category.
+    await page.getByTestId('find-hotels-on-map').click();
+    const hotelsChip = page.getByRole('tab', { name: 'Hotels' });
+    await expect(hotelsChip).toHaveAttribute('aria-selected', 'true');
+    // Results panel has no Places/Hotels price-search switcher any more.
+    await expect(page.getByRole('tablist', { name: 'Results type' })).toHaveCount(0);
 
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations).toEqual([]);
+    const results = page.getByTestId('nearby-results');
+    await expect(results).toContainText('E2E Harbor Hotel', { timeout: 15_000 });
+    expect(categories).toContain('hotels');
+
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations).toEqual([]);
   });
 
   test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {

@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { ProfilePopup } from '@/components/layout/ProfilePopup';
 import { isEnabled } from '@/lib/feature-flags';
 
+const searchEnabled      = isEnabled('ui:search');
 const flightsEnabled     = isEnabled('ui:flights');
 const hotelsEnabled      = isEnabled('ui:hotels');
 const discoverEnabled    = isEnabled('ui:discover');
@@ -80,7 +81,8 @@ export function NavBar() {
       {/* Below md the bottom tab bar (MobileTabBar) carries navigation and the
           account lives on /you, so the top bar keeps only wordmark + theme toggle */}
       <div className="hidden md:flex items-center gap-1">
-        {/* Search dropdown */}
+        {/* Search dropdown — hidden while price search is off */}
+        {searchEnabled && (
         <div
           ref={searchRef}
           className="relative"
@@ -124,6 +126,7 @@ export function NavBar() {
             </div>
           )}
         </div>
+        )}
 
         {tripPlannerEnabled && (
           <Link href="/trip-planner" className={navLinkCls(pathname.startsWith('/trip-planner'))}>

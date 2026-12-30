@@ -14,14 +14,13 @@ import { useBookmarks } from '@/hooks/useBookmarks';
 import { stayPhaseForDay } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
-import { MapHotelCard } from '@/components/hotels/MapHotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
 import type { GuestsValue } from '@/components/inputs/GuestsDropdown';
 import type { Trip, TripTravelers } from '@/lib/trips';
@@ -29,6 +28,9 @@ import { isTripArchived, isOnDay } from '@/lib/trips';
 import { trpc } from '@/lib/trpc-client';
 import { useToday } from '@/hooks/useToday';
 import { laterDate } from '@/lib/dates';
+import { isEnabled } from '@/lib/feature-flags';
+
+const flightSearchEnabled = isEnabled('ui:flights');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -206,95 +208,39 @@ export default function TripDetailPage() {
     scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
-  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
+  const { flights, hotels, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
   const trip: Trip | undefined = trips.find((t) => t.id === tripId);
 
   // Map expanded overlay
   const [mapExpanded, setMapExpanded] = useState(false);
 
-  // ── Hotels on the map — searched for the destination area, shown as pins
-  //    alongside the place pins on both the inline and expanded maps. ────────
-  type HotelSearchVars = {
-    latitude: number; longitude: number; radius: number;
-    checkInDate: string; checkOutDate: string; rooms: number;
-    guests: ({ type: 'adult' } | { type: 'child'; age: number })[];
-  };
+  // ── Map area — the destination first, then whatever window the user pans/zooms to.
+  //    Drives the Places results panel (hotels included, as a category). ────────
+  type MapArea = { latitude: number; longitude: number; radius: number };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [hotelDetail, setHotelDetail] = useState<any | null>(null);
-  // The hotel hovered/selected in the results panel — emphasised on the map.
+  // The place hovered/selected in the results panel — emphasised on the map.
   const [highlightedHotelId, setHighlightedHotelId] = useState<string | null>(null);
 
-  // Guests derived from the trip's travellers — shared by every hotel search.
-  const hotelGuests: HotelSearchVars['guests'] = useMemo(() => [
-    ...Array.from({ length: Math.max(1, trip?.travelers.adults ?? 1) }, () => ({ type: 'adult' as const })),
-    ...Array.from({ length: trip?.travelers.children ?? 0 }, () => ({ type: 'child' as const, age: 8 })),
-  ], [trip?.travelers.adults, trip?.travelers.children]);
-
-  // The destination-area search runs first; once the user pans/zooms the map the
-  // viewport search takes over so results follow the window they're looking at.
-  const destinationSearch: HotelSearchVars | null = useMemo(() => {
+  const destinationArea: MapArea | null = useMemo(() => {
     if (!trip || trip.destination_lat == null || trip.destination_lng == null) return null;
-    return {
-      latitude: trip.destination_lat, longitude: trip.destination_lng, radius: 5,
-      checkInDate: trip.start_date, checkOutDate: trip.end_date, rooms: 1, guests: hotelGuests,
-    };
+    return { latitude: trip.destination_lat, longitude: trip.destination_lng, radius: 5 };
     // Keyed on the specific trip fields used, not the trip object (unstable reference).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip?.destination_lat, trip?.destination_lng, trip?.start_date, trip?.end_date, hotelGuests]);
+  }, [trip?.destination_lat, trip?.destination_lng]);
 
-  // Hotel search on the map is opt-in — it hits the (billed) stays search, so it stays off until asked.
-  const [hotelSearchOn, setHotelSearchOn] = useState(false);
-  const [viewportSearch, setViewportSearch] = useState<HotelSearchVars | null>(null);
-  const hotelSearch = viewportSearch ?? destinationSearch;
+  const [viewportArea, setViewportArea] = useState<MapArea | null>(null);
+  const mapArea = viewportArea ?? destinationArea;
 
   function handleViewportSearch(center: { lng: number; lat: number }, radiusKm: number) {
     if (!trip) return;
     const round = (n: number) => Math.round(n * 1000) / 1000; // ~110 m, dedupes tiny pans
-    setViewportSearch({
+    setViewportArea({
       latitude: round(center.lat),
       longitude: round(center.lng),
       radius: Math.min(50, Math.max(2, Math.round(radiusKm))),
-      checkInDate: trip.start_date,
-      checkOutDate: trip.end_date,
-      rooms: 1,
-      guests: hotelGuests,
     });
   }
-
-  const hotelSearchQuery = useQuery({
-    queryKey: ['trip.stays.search', hotelSearch],
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    queryFn: () => trpc.stays.search.mutate(hotelSearch!) as Promise<any[]>,
-    enabled: hotelSearchOn && !!hotelSearch,
-    // Keep the last results (pins + panel) on screen while a panned viewport loads.
-    placeholderData: keepPreviousData,
-    staleTime: 15 * 60 * 1000,
-    gcTime: 15 * 60 * 1000,
-    retry: 1,
-  });
-  const hotelSearching = hotelSearchOn && hotelSearchQuery.isFetching;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hotelResults: any[] = useMemo(() => (hotelSearchOn ? hotelSearchQuery.data ?? [] : []), [hotelSearchOn, hotelSearchQuery.data]);
-
-  const hotelMarkers: HotelMarker[] = useMemo(() => hotelResults
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .filter((sr: any) => sr.accommodation?.location?.geographic_coordinates)
-    // Every hotel in the results panel gets a pin — no cap, so list and map match 1:1.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((sr: any) => {
-      const acc = sr.accommodation;
-      const total = parseFloat(sr.cheapest_rate_total_amount ?? '0');
-      const nights = Math.max(1, Math.round(
-        (new Date(sr.check_out_date).getTime() - new Date(sr.check_in_date).getTime()) / 86_400_000,
-      ));
-      return {
-        id: (acc.id ?? sr.id) as string,
-        lng: acc.location.geographic_coordinates.longitude as number,
-        lat: acc.location.geographic_coordinates.latitude as number,
-        label: (acc.name ?? 'Hotel') as string,
-        price: total ? `$${Math.round(total / nights)}` : undefined,
-      };
-    }), [hotelResults]);
 
   // ── Places near the map — the expanded view's default results panel. "Add stop to
   //    Day N" sets `addToDay`, so the panel adds straight onto that day. ────────
@@ -303,13 +249,14 @@ export default function TripDetailPage() {
     { id: 'food', label: 'Food' },
     { id: 'nightlife', label: 'Nightlife' },
     { id: 'shopping', label: 'Shopping' },
+    { id: 'hotels', label: 'Hotels' },
   ];
   const [addToDay, setAddToDay] = useState<string | null>(null);
   const [nearbyCategory, setNearbyCategory] = useState<NearbyCategory>('attractions');
   // The result the user clicked — its pin stays highlighted until they pick another.
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [addedPlaceIds, setAddedPlaceIds] = useState<Set<string>>(new Set());
-  const nearbyCenter = viewportSearch ?? destinationSearch;
+  const nearbyCenter = mapArea;
   const nearbyQuery = useQuery({
     queryKey: ['trip.places.nearby', nearbyCenter?.latitude, nearbyCenter?.longitude, nearbyCenter?.radius, nearbyCategory],
     queryFn: () => trpc.places.nearby.query({
@@ -318,7 +265,7 @@ export default function TripDetailPage() {
       radiusM: Math.min(50_000, Math.max(100, Math.round(nearbyCenter!.radius * 1000))),
       category: nearbyCategory,
     }),
-    enabled: mapExpanded && !hotelSearchOn && !!nearbyCenter,
+    enabled: mapExpanded && !!nearbyCenter,
     staleTime: 15 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     retry: 1,
@@ -331,7 +278,13 @@ export default function TripDetailPage() {
 
   function openPlacesForDay(date: string) {
     setAddToDay(date);
-    setHotelSearchOn(false);
+    setMapExpanded(true);
+  }
+
+  // Lodging section → the map's Places panel filtered to hotels.
+  function openHotelsOnMap() {
+    setAddToDay(null);
+    setNearbyCategory('hotels');
     setMapExpanded(true);
   }
 
@@ -346,12 +299,6 @@ export default function TripDetailPage() {
     }
     setAddedPlaceIds((prev) => new Set(prev).add(place.id));
   }
-
-  const handleHotelMarkerClick = (id: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sr = hotelResults.find((r: any) => (r.accommodation?.id ?? r.id) === id);
-    if (sr) setHotelDetail(sr);
-  };
 
   // ── Per-day route on the map (one day at a time) ─────────────────────────
   const [routeDay, setRouteDay] = useState<string | null>(null);
@@ -714,22 +661,6 @@ export default function TripDetailPage() {
 
   const nights = nightsBetween(trip.start_date, trip.end_date);
   const days = tripDays(trip.start_date, trip.end_date);
-
-  // Route day / hotel-search toggle — shared by the inline and expanded maps.
-  const hotelSearchToggle = (
-      <button
-        type="button"
-        role="switch"
-        aria-checked={hotelSearchOn}
-        onClick={() => setHotelSearchOn((v) => !v)}
-        className={`min-h-11 flex items-center gap-2 text-[11px] font-semibold ${ink}`}
-      >
-        Hotel search
-        <span className={`relative w-9 h-5 rounded-full transition-colors ${hotelSearchOn ? 'bg-lime-500' : isDark ? 'bg-gph-dark-line' : 'bg-gray-300'}`}>
-          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${hotelSearchOn ? 'translate-x-4' : ''}`} />
-        </span>
-      </button>
-  );
 
   const mapControls = trip ? (
     <div className="mb-2.5 flex flex-col gap-2" data-testid="map-controls">
@@ -1522,13 +1453,9 @@ export default function TripDetailPage() {
                 enableSearch
                 enablePoiPopup
                 showPinTabs
-                pinTabsAction={hotelSearchToggle}
                 draggableMarkers
                 renderPinCard={renderTripPinCard}
                 zoomControls="hover-buttons"
-                hotelMarkers={hotelMarkers}
-                onHotelMarkerClick={handleHotelMarkerClick}
-                highlightedHotelId={highlightedHotelId}
                 onViewportSearch={handleViewportSearch}
                 routeStops={routeStops}
                 routeGeometry={routeGeometry}
@@ -1567,65 +1494,8 @@ export default function TripDetailPage() {
               <div className={`shrink-0 px-5 pt-3 border-b ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>{mapControls}</div>
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
-                {hotelSearch && (
+                {mapArea && (
                   <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
-                    <div className={`shrink-0 px-4 py-2 border-b ${dividerCls}`} role="tablist" aria-label="Results type">
-                      <div className={`flex p-0.5 rounded-lg ${isDark ? 'bg-gph-dark-linesoft' : 'bg-gray-100'}`}>
-                        {([['places', 'Places', false], ['hotels', 'Hotels', true]] as const).map(([id, label, on]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            role="tab"
-                            aria-selected={hotelSearchOn === on}
-                            onClick={() => setHotelSearchOn(on)}
-                            className={`flex-1 min-h-11 rounded-md text-xs font-semibold transition-colors ${
-                              hotelSearchOn === on
-                                ? isDark ? 'bg-gph-dark-card text-gph-dark-ink shadow-sm' : 'bg-white text-gray-900 shadow-sm'
-                                : isDark ? 'text-gph-dark-muted' : 'text-gray-700'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {hotelSearchOn ? (
-                      <>
-                    <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
-                      <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
-                        Hotels in this area
-                      </p>
-                      <p className={`text-xs mt-0.5 ${muted}`}>
-                        {hotelSearching ? 'Searching…' : `${hotelResults.length} stay${hotelResults.length === 1 ? '' : 's'} · ${trip.start_date} → ${trip.end_date}`}
-                      </p>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-                      {hotelSearching ? (
-                        <HotelsLoading />
-                      ) : hotelResults.length === 0 ? (
-                        <p className={`text-xs py-10 text-center ${muted}`}>No stays found for this area on your dates.</p>
-                      ) : (
-                        hotelResults.map((sr) => {
-                          const accId: string = sr.accommodation?.id ?? sr.id;
-                          const saved = hotels.some((h) => h.item_id === accId);
-                          return (
-                            <MapHotelCard
-                              key={sr.id}
-                              searchResult={sr}
-                              active={highlightedHotelId === accId}
-                              saved={saved}
-                              onOpen={() => setHotelDetail(sr)}
-                              onAdd={() => addBookmark({ type: 'hotel', title: sr.accommodation?.name ?? 'Hotel', data: sr, item_id: accId })}
-                              onHoverStart={() => setHighlightedHotelId(accId)}
-                              onHoverEnd={() => setHighlightedHotelId((cur) => (cur === accId ? null : cur))}
-                            />
-                          );
-                        })
-                      )}
-                    </div>
-                      </>
-                    ) : (
-                      <>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1682,8 +1552,6 @@ export default function TripDetailPage() {
                         ))
                       )}
                     </div>
-                      </>
-                    )}
                   </aside>
                 )}
 
@@ -1704,9 +1572,9 @@ export default function TripDetailPage() {
                     draggableMarkers
                     renderPinCard={renderTripPinCard}
                     zoomControls="hover-buttons"
-                    hotelMarkers={hotelSearchOn ? hotelMarkers : placeMarkers}
-                    onHotelMarkerClick={hotelSearchOn ? handleHotelMarkerClick : (id) => { setHighlightedHotelId(id); setSelectedPlaceId(id); }}
-                    highlightedHotelId={hotelSearchOn ? highlightedHotelId : (highlightedHotelId ?? selectedPlaceId)}
+                    hotelMarkers={placeMarkers}
+                    onHotelMarkerClick={(id) => { setHighlightedHotelId(id); setSelectedPlaceId(id); }}
+                    highlightedHotelId={highlightedHotelId ?? selectedPlaceId}
                     onViewportSearch={handleViewportSearch}
                     routeStops={routeStops}
                     routeGeometry={routeGeometry}
@@ -1766,13 +1634,19 @@ export default function TripDetailPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
               </svg>
               <p className={`text-sm font-semibold ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>No flights saved yet</p>
-              <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a flight from search to save it here</p>
-              <Link
-                href={`/flights?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
-                className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
-              >
-                Search flights →
-              </Link>
+              {flightSearchEnabled ? (
+                <>
+                  <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a flight from search to save it here</p>
+                  <Link
+                    href={`/flights?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
+                    className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+                  >
+                    Search flights →
+                  </Link>
+                </>
+              ) : (
+                <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Flights you save will show here</p>
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -1811,31 +1685,33 @@ export default function TripDetailPage() {
           label={`Lodging · ${hotels.length} saved · ${bookedHotelCount} booked`}
           title="Stays you've shortlisted"
           right={
-            <Link
-              href={`/hotels?destination=${encodeURIComponent(trip.destination)}&lat=${trip.destination_lat ?? ''}&lng=${trip.destination_lng ?? ''}&checkIn=${trip.start_date}&checkOut=${trip.end_date}&adults=${trip.travelers.adults}&children=${trip.travelers.children}`}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+            <button
+              type="button"
+              onClick={openHotelsOnMap}
+              data-testid="find-hotels-on-map"
+              className={`min-h-11 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
                 isDark ? 'border-gph-dark-line text-gph-dark-ink hover:bg-gph-dark-linesoft' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
               }`}
             >
-              + Search more
-            </Link>
+              Find hotels on the map
+            </button>
           }
         />
         <div className={`px-6 pb-10 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
-          {/* Hotel-mode search results are highlighted on the map (not listed here). */}
           {hotels.length === 0 ? (
             <div className={`rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-14 gap-3 ${isDark ? 'border-gph-dark-line' : 'border-gray-200'}`}>
               <svg className="w-8 h-8 opacity-20" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
               </svg>
               <p className={`text-sm font-semibold ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>No hotels saved yet</p>
-              <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a hotel from search to save it here</p>
-              <Link
-                href={`/hotels?destination=${encodeURIComponent(trip.destination)}&lat=${trip.destination_lat ?? ''}&lng=${trip.destination_lng ?? ''}&checkIn=${trip.start_date}&checkOut=${trip.end_date}&adults=${trip.travelers.adults}`}
-                className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+              <p className={`text-xs text-center max-w-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Find a hotel on the map, add it to a day, and enter the price you found on that stop</p>
+              <button
+                type="button"
+                onClick={openHotelsOnMap}
+                className="min-h-11 px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
               >
-                Search hotels →
-              </Link>
+                Find hotels on the map →
+              </button>
             </div>
           ) : (
             <div className="flex flex-col gap-3">

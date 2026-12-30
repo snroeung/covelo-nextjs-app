@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { CardId } from '@/lib/points/types';
 import { CARD_IMAGES } from '@/lib/cardImages';
+import { signedInHome } from '@/lib/landing';
 
 type Step = 'cards' | 'username';
 
@@ -76,7 +77,7 @@ function OnboardingForm() {
   useEffect(() => {
     if (loading) return;
     if (!user) { router.replace('/auth'); return; }
-    if (profile?.onboarding_completed) { router.replace('/flights'); return; }
+    if (profile?.onboarding_completed) { router.replace(signedInHome()); return; }
   }, [loading, user, profile, router]);
 
   // Prefill name fields from the profile (adjusting state during render, not in an effect).
@@ -119,7 +120,7 @@ function OnboardingForm() {
       const validIds = new Set(ONBOARDING_CARDS.map(c => c.id));
       const sanitized = selectedCards.filter(id => validIds.has(id));
       await completeOnboarding(sanitized, username.trim(), displayName.trim() || username.trim());
-      router.push('/flights');
+      router.push(signedInHome());
     } finally {
       setSaving(false);
     }

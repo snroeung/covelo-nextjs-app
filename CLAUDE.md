@@ -255,7 +255,8 @@ the rate at its own card's ratio.
 - **Points calc**: `hooks/usePointsCalc.ts` → `lib/points/calcPoints.ts`
 - **Card selection**: `contexts/SelectedCardsContext.tsx` — also stores per-portal point balances
 - **Theme**: `contexts/ThemeContext.tsx` — persisted to localStorage as `covelo_theme`, defaults to light
-- **Hotel search**: `app/hotels/page.tsx` → tRPC `stays.search` → Duffel API (cached 1h in Redis)
+- **Hotel/flight price search**: off. `ui:search`/`ui:hotels`/`ui:flights` and `api:stays`/`api:flights` are disabled everywhere; Duffel and HotelBeds were removed and the routers are stubs awaiting a new price source
+- **Trip planner hotels**: Places panel "Hotels" category (Google Places `lodging`); travellers add a hotel to a day and enter what they paid in the stop price field
 - **Places autocomplete**: `components/inputs/LocationSearch.tsx` → tRPC `places.autocomplete` + `places.getLatLng`
 
 ---
@@ -386,7 +387,7 @@ Every new UI route and tRPC endpoint **must** be registered in `lib/feature-flag
 **Naming conventions:**
 - `"ui:<kebab-route>"` — page routes (`ui:hotels`, `ui:trip-planner`)
 - `"api:<router-name>"` — tRPC routers (`api:stays`, `api:flights`)
-- `"integration:<service>"` — external API calls (`integration:duffel`, `integration:redis`)
+- `"integration:<service>"` — external API calls (`integration:mapbox`, `integration:redis`)
 
 **Environment mapping** (`NEXT_PUBLIC_APP_ENV`):
 - `feature/*` branches → unset (defaults to `"local"`)
@@ -517,7 +518,7 @@ After adding or changing any function in `lib/`, `server/routers/`, or `hooks/`,
 ### Unit / Integration (Jest + ts-jest)
 - All `lib/` modules require Jest unit tests in `__tests__/`
 - Points engine (`calcPoints.ts`, `transferPartners.ts`) requires 10+ test cases covering edge cases (Amex hotel/flight split, deduplication, transfer partner math)
-- tRPC routers (offers, flights) are tested by mocking `@/lib/supabase/server`, `@/lib/duffel`, `@/lib/redis`, and `@/lib/feature-flags` — no live API calls
+- tRPC routers (offers, reports) are tested by mocking `@/lib/supabase/server`, `@/lib/redis`, and `@/lib/feature-flags` — no live API calls
 - Run the touched spec while working; the full suite is a release gate, not a per-task one
 
 ### E2E (Playwright)
@@ -655,7 +656,6 @@ Covelo is a consumer app — assume users are on their phone while at the airpor
 ## 📦 Key Dependencies
 
 ```
-@duffel/api          — flights + hotels (Duffel Stays)
 @supabase/supabase-js + @supabase/ssr
 @upstash/redis
 @trpc/server + @trpc/client
@@ -695,7 +695,6 @@ zod
 - `app/trip-planner/[id]/page.tsx` (~78 KB) — use `grep -n` or offset reads; avoid full reads
 - `components/hotels/HotelDetailModal.tsx` (~52 KB) — targeted grep preferred; full reads are very expensive
 - `app/trip-planner/page.tsx` (~38 KB), `components/booking/RedemptionTable.tsx` (~28 KB), `lib/points/transferPartners.ts` (~22 KB) — grep before reading
-- `node_modules/@duffel/api/dist/Stays/StaysTypes.d.ts` (~23 KB) — read repeatedly across many sessions for `StaysAccommodation`/`StaysRoom`/`StaysPhoto`; grep for the specific interface name (e.g. `grep -n 'StaysRoom\b'`) instead of reading the whole file
 - `e2e/offers/offers-admin.spec.ts` (~17-30 KB) and `e2e/utils/admin-helpers.ts` (~7-14 KB) are hot files edited nearly every session — read the exact section first (`grep -n "test('"` to find line numbers) since ambiguous `Edit` calls on these files frequently fail with "String to replace not found" or "Found N matches"
 
 ### Project Structure

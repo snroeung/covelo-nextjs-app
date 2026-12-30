@@ -20,8 +20,8 @@ The tRPC client (`lib/trpc-client.ts`) is a vanilla `createTRPCClient` — **not
 
 | Router | Covers |
 |---|---|
-| `flights` | Duffel flight offer search |
-| `stays` | Duffel + HotelBeds hotel search |
+| `flights` | Flight price search: no provider connected, `api:flights` off |
+| `stays` | Hotel price search: no provider connected, `api:stays` off |
 | `places` | Google Places autocomplete / geocoding |
 | `offers` | Transfer bonuses, spending bonuses, sponsored ads |
 
@@ -84,7 +84,7 @@ Input fields:
 
 **Stays search** (`stays.search`):
 
-> **Note:** The Duffel Stays API requires separate product access. Access has been requested and is pending approval. The endpoint exists but will return an error until access is granted.
+> **Note:** Flight and hotel price search is turned off (`ui:search`, `ui:hotels`, `ui:flights`, `api:stays`, `api:flights`). Duffel and HotelBeds were removed; a future price source plugs into `server/routers/stays.ts` and `flights.ts`.
 
 ```bash
 curl -X POST http://localhost:3000/api/trpc/stays.search \
@@ -198,4 +198,4 @@ Branch name drives three independent mappings — Vercel's own deploy target, th
 
 - **Vercel target** controls which deployment a push produces and which Vercel-side env vars are injected (isolated Supabase + Upstash Redis instances per environment).
 - **`NEXT_PUBLIC_APP_ENV`** is read by `isEnabled()` in `lib/feature-flags.ts` to decide which UI routes / tRPC routers / integrations are actually reachable at runtime — independent of what Vercel deployed.
-- **GitHub Actions Environment** (`qa` or `production`) scopes which set of secrets (`DUFFEL_API_KEY`, `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, etc.) the `live-dependency-test` job in `ci-full.yml` pulls from — kept separate from Vercel's env vars so a CI run against `main` can never see `production`'s credentials.
+- **GitHub Actions Environment** (`qa` or `production`) scopes which set of secrets (`SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, etc.) the `live-dependency-test` job in `ci-full.yml` pulls from — kept separate from Vercel's env vars so a CI run against `main` can never see `production`'s credentials.

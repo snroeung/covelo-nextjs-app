@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { HOTELS_ON, FLIGHTS_ON } from '../utils/price-search';
 
 function futureDate(daysFromNow: number): string {
   const d = new Date();
@@ -34,6 +35,7 @@ async function expectAxeClean(page: Page) {
 
 test.describe('Loading states', () => {
   test('flights: route loader shows and the search fields lock while searching', async ({ page }) => {
+    test.skip(!FLIGHTS_ON, 'Flight price search is off (ui:flights)');
     await slowTrpc(page, 'flights.searchOffers');
     await page.goto(`/flights?${FLIGHT_QUERY}`);
 
@@ -50,6 +52,7 @@ test.describe('Loading states', () => {
   });
 
   test('hotels: stay loader shows while searching', async ({ page }) => {
+    test.skip(!HOTELS_ON, 'Hotel price search is off (ui:hotels)');
     await slowTrpc(page, 'stays.search');
     await page.goto(`/hotels?${new URLSearchParams({ lat: '39.9526', lng: '-75.1652', destination: 'Philadelphia', checkIn: futureDate(21), checkOut: futureDate(23), guests: '2' })}`);
     await expect(page.getByRole('status').filter({ hasText: 'Loading hotels' })).toBeVisible();
@@ -71,6 +74,7 @@ test.describe('Loading states', () => {
   });
 
   test('flights: loader respects reduced motion (static first status line)', async ({ page }) => {
+    test.skip(!FLIGHTS_ON, 'Flight price search is off (ui:flights)');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await slowTrpc(page, 'flights.searchOffers');
     await page.goto(`/flights?${FLIGHT_QUERY}`);

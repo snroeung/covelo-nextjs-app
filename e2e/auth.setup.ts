@@ -28,8 +28,8 @@ setup('authenticate as admin', async ({ page }) => {
   // Submit via the form button (scoped to <form> to avoid the "Sign in" tab)
   await page.locator('form').getByRole('button', { name: /^sign in$/i }).click();
 
-  // Successful sign-in redirects to /flights or /onboarding
-  await page.waitForURL(/\/(flights|onboarding)/, { timeout: 15_000 });
+  // Successful sign-in redirects to the signed-in home (Discover while search is off) or /onboarding
+  await page.waitForURL(/\/(search|flights|discover|onboarding)/, { timeout: 15_000 });
 
   // Save auth state (cookies + localStorage) for reuse across all tests
   await page.context().storageState({ path: authFile });

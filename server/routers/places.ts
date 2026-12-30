@@ -111,7 +111,7 @@ export const placesRouter = router({
       lat: z.number().min(-90).max(90),
       lng: z.number().min(-180).max(180),
       radiusM: z.number().min(100).max(50000),
-      category: z.enum(['attractions', 'food', 'nightlife', 'shopping']),
+      category: z.enum(['attractions', 'food', 'nightlife', 'shopping', 'hotels']),
     }))
     .query(async ({ input: { lat, lng, radiusM, category } }) => {
       if (!isEnabled("integration:google-places:places")) return [];

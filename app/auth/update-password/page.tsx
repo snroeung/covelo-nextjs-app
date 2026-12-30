@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/contexts/ThemeContext';
+import { signedInHome } from '@/lib/landing';
 
 export default function UpdatePasswordPage() {
   const { isDark } = useTheme();
@@ -41,7 +42,7 @@ export default function UpdatePasswordPage() {
       const supabase = createClient();
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      router.push('/flights');
+      router.push(signedInHome());
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');

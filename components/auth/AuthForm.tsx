@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useTheme } from '@/contexts/ThemeContext';
+import { signedInHome } from '@/lib/landing';
 
 type Mode = 'signin' | 'signup';
 type View = 'form' | 'confirm' | 'magic-sent' | 'forgot' | 'reset-sent';
@@ -79,7 +80,7 @@ export function AuthForm() {
           .select('onboarding_completed')
           .eq('id', data.user.id)
           .single();
-        router.push(profile?.onboarding_completed ? '/flights' : '/onboarding');
+        router.push(profile?.onboarding_completed ? signedInHome() : '/onboarding');
         router.refresh();
       }
     } catch (err: unknown) {

@@ -10,6 +10,7 @@ import { Deck } from '@/components/home/Deck/Deck';
 import { Features } from '@/components/home/Features';
 import { Roadmap } from '@/components/home/Roadmap';
 import { AccountCta } from '@/components/home/AccountCta';
+import { signedInHome } from '@/lib/landing';
 
 const INTRO_KEY = 'covelo_intro_seen';
 
@@ -28,7 +29,7 @@ export default function HomePage() {
   useEffect(() => {
     if (loading) return;
     if (user) {
-      router.replace('/search');
+      router.replace(signedInHome());
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase('redirect');
       return;

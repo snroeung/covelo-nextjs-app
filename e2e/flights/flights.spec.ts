@@ -16,6 +16,9 @@ import {
   TEST_PREFIX,
 } from '../utils/admin-helpers';
 import { MOBILE, expectNoHorizontalScroll, tabBar } from '../utils/mobile-helpers';
+import { FLIGHTS_ON } from '../utils/price-search';
+
+test.skip(!FLIGHTS_ON, 'Flight price search is off (ui:flights)');
 
 function futureDate(daysFromNow: number): string {
   const d = new Date();

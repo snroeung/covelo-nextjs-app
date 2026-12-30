@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signedInHome } from '../../lib/landing';
 
 // The marketing home redirects authenticated users to /search, so these run
 // signed out (no stored auth) with reduced motion for deterministic timing
@@ -80,12 +81,12 @@ test.describe('Home — / (signed out)', () => {
     await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
   });
 
-  test('Continue browsing goes straight to search', async ({ page }) => {
+  test('Continue browsing goes straight to the signed-in home', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
 
     await page.getByRole('link', { name: /continue browsing/i }).click();
-    await expect(page).toHaveURL(/\/search/);
+    await expect(page).toHaveURL(new RegExp(signedInHome()));
   });
 
   test('the "What\'s next" roadmap shows the Covelo AI card', async ({ page }) => {

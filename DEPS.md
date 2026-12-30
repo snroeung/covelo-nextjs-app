@@ -84,7 +84,6 @@ components/offers/SaveOfferButton.tsx << components/discover/DiscoverOfferModal.
 hooks/usePointsCalc.ts << components/flights/FlightCard.tsx, components/hotels/HotelCard.tsx, components/search/SearchBoard.tsx
 lib/points/rankOptions.ts << components/hotels/HotelBestRedemptionBar.tsx, hooks/useRankedViews.ts, lib/points/rowView.ts
 lib/places.ts << components/inputs/LocationSearch.tsx, lib/airports.ts, server/routers/places.ts
-lib/textMatch.ts << lib/adapters/room-name-match.ts, lib/hotelbeds-match.ts, lib/travelCollectionMatch.ts
 lib/board/server/systemPost.ts << lib/board/server/backfill.ts, server/routers/boardAdmin.ts, server/routers/offers.ts
 lib/board/moderation/decide.ts << lib/board/server/hydrate.ts, lib/board/server/moderate.ts, server/routers/board.ts
 lib/board/server/topics.ts << lib/board/server/systemPost.ts, server/routers/board.ts, server/routers/boardAdmin.ts
@@ -122,21 +121,17 @@ lib/bookmarks.ts << components/layout/AddToTripButton.tsx, hooks/useBookmarks.ts
 hooks/useSavedOffers.ts << components/offers/SaveOfferButton.tsx, components/offers/SavedOffersMenu.tsx
 components/offers/admin/PendingReviewTable.tsx << components/offers/admin/OffersAdminShell.tsx, components/offers/admin/PendingReviewDetailModal.tsx
 components/inputs/DateInput.tsx << components/search/FlightSearchForm.tsx, components/search/HotelSearchForm.tsx
-lib/hotelbeds.ts << lib/adapters/hotelbeds-adapter.ts, server/routers/stays.ts
-lib/adapters/duffel-rooms-adapter.ts << lib/adapters/room-name-match.ts, server/routers/stays.ts
 lib/refreshAfterWrite.ts << hooks/useSavedOffers.ts, lib/board/cache.ts
 lib/board/moderation/links.ts << lib/board/moderation/decide.ts, lib/board/server/moderate.ts
 lib/board/moderation/lexicon.ts << lib/board/moderation/decide.ts, lib/board/server/moderate.ts
 lib/board/moderation/classify.ts << lib/board/moderation/decide.ts, lib/board/server/moderate.ts
 lib/board/moderation/normalize.ts << lib/board/moderation/lexicon.ts, lib/board/topics.ts
 lib/board/visibility.ts << lib/board/server/hydrate.ts, server/routers/board.ts
-lib/adapters/hotelbeds-adapter.ts << lib/hotelbeds-match.ts, server/routers/stays.ts
 lib/points/portalMarkup.ts << lib/points/calcPoints.ts, lib/points/index.ts
 server/routers/offers.ts << server/routers/_app.ts, server/routers/boardAdmin.ts
 lib/board/server/hydrate.ts << server/routers/board.ts, server/routers/boardAdmin.ts
 lib/board/server/moderate.ts << server/routers/board.ts, server/routers/boardAdmin.ts
 lib/board/server/review.ts << server/routers/boardAdmin.ts, server/routers/portalData.ts
-lib/duffel.ts << server/routers/flights.ts, server/routers/stays.ts
 lib/travelCollectionMatch.ts << server/routers/flights.ts, server/routers/stays.ts
 components/offers/admin/OffersAdminShell.tsx << app/admin/page.tsx
 components/board/post/PostDetailPage.tsx << app/discover/board/[id]/page.tsx
@@ -208,5 +203,4 @@ server/routers/boardAdmin.ts << server/routers/board.ts
 lib/board/server/actor.ts << server/routers/board.ts
 lib/board/server/rescan.ts << server/routers/boardAdmin.ts
 lib/adapters/room-name-match.ts << server/routers/stays.ts
-lib/hotelbeds-match.ts << server/routers/stays.ts
 ```

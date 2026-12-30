@@ -516,7 +516,7 @@ export async function getHotelGoogleReviews(
 
 // ─── Nearby places (trip planner results panel) ──────────────────────────────
 
-export type NearbyCategory = 'attractions' | 'food' | 'nightlife' | 'shopping';
+export type NearbyCategory = 'attractions' | 'food' | 'nightlife' | 'shopping' | 'hotels';
 
 /** Google place types behind each results-panel chip (Table A, Nearby Search New). */
 export const NEARBY_CATEGORY_TYPES: Record<NearbyCategory, string[]> = {
@@ -524,6 +524,8 @@ export const NEARBY_CATEGORY_TYPES: Record<NearbyCategory, string[]> = {
   food:        ['restaurant', 'cafe', 'bakery'],
   nightlife:   ['bar', 'night_club'],
   shopping:    ['shopping_mall', 'store', 'market'],
+  // Where to stay — no prices (no hotel price source); travellers enter what they paid on the stop
+  hotels:      ['lodging'],
 };
 
 export interface NearbyPlace {

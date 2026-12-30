@@ -17,6 +17,9 @@ import {
   TEST_PREFIX,
 } from '../utils/admin-helpers';
 import { MOBILE, expectNoHorizontalScroll, tabBar } from '../utils/mobile-helpers';
+import { HOTELS_ON } from '../utils/price-search';
+
+test.skip(!HOTELS_ON, 'Hotel price search is off (ui:hotels)');
 
 function futureDate(daysFromNow: number): string {
   const d = new Date();
