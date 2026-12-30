@@ -14,6 +14,47 @@ export interface Bookmark {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: any;           // raw offer / searchResult for future use
   booking?: HotelBooking; // set when the user marks a hotel booked
+  spend?: StaySpend;      // what the traveller says a stay cost them
+}
+
+/** What a traveller spent on a stay, as they entered it. */
+export interface StaySpend {
+  nights: number;
+  paidWith: 'cash' | 'points';
+  /** Whether `amount` is per night or the whole stay. */
+  basis: 'per_night' | 'total';
+  /** USD for cash, points for points. */
+  amount: number;
+  /** Loyalty program, for points. */
+  program?: string;
+}
+
+function fmtAmount(n: number, paidWith: StaySpend['paidWith']): string {
+  if (paidWith === 'cash') {
+    return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n % 1 === 0 ? 0 : 2 });
+  }
+  return `${Math.round(n).toLocaleString('en-US')} points`;
+}
+
+/** "3 nights · $219 a night · $657 total", worked out from whichever figure was entered. */
+export function staySpendSummary(spend: StaySpend): string {
+  const nights = Math.max(1, Math.round(spend.nights));
+  const perNight = spend.basis === 'per_night' ? spend.amount : spend.amount / nights;
+  const total = spend.basis === 'total' ? spend.amount : spend.amount * nights;
+  const parts = [
+    `${nights} night${nights === 1 ? '' : 's'}`,
+    `${fmtAmount(perNight, spend.paidWith)} a night`,
+    `${fmtAmount(total, spend.paidWith)} total`,
+  ];
+  if (spend.paidWith === 'points' && spend.program?.trim()) parts.push(spend.program.trim());
+  return parts.join(' · ');
+}
+
+/** First problem with a stay's spend, worded for the form, or null. */
+export function staySpendError(spend: Partial<StaySpend>): string | null {
+  if (!spend.nights || !Number.isInteger(spend.nights) || spend.nights < 1) return 'Enter how many nights you stayed.';
+  if (spend.amount === undefined || !Number.isFinite(spend.amount) || spend.amount <= 0) return 'Enter what you spent as a number.';
+  return null;
 }
 
 /** The nights a booked hotel covers — "YYYY-MM-DD", check_out ≥ check_in. */
@@ -72,7 +113,7 @@ export function removeBookmark(id: string): void {
   persist(load().filter((b) => b.id !== id));
 }
 
-export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking'>>): void {
+export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend'>>): void {
   const booking = patch.booking;
   // Keep the check_out ≥ check_in invariant: an inverted range would hide the stay from every day.
   const safe = booking && booking.check_out < booking.check_in

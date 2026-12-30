@@ -11,7 +11,7 @@ import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
 import { useBookmarks } from '@/hooks/useBookmarks';
-import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId } from '@/lib/bookmarks';
+import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId, staySpendSummary } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
@@ -19,6 +19,7 @@ import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
 import { ManualFlightForm } from '@/components/trips/ManualFlightForm';
+import { StaySpendForm } from '@/components/trips/StaySpendForm';
 import { isManualFlight } from '@/lib/flights/manualOffer';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
@@ -285,6 +286,8 @@ export default function TripDetailPage() {
 
   // Flights section → the traveller types a flight in by hand.
   const [addingFlight, setAddingFlight] = useState(false);
+  // Lodging section → the saved stay whose spending form is open.
+  const [spendFormFor, setSpendFormFor] = useState<string | null>(null);
 
   // Lodging section → the map's Places panel filtered to hotels.
   function openHotelsOnMap() {
@@ -1778,10 +1781,35 @@ export default function TripDetailPage() {
                 }`}>
                   <div className="p-4">
                     <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail} />
+                    {bm.spend && spendFormFor !== bm.id && (
+                      <p data-testid="stay-spend-summary" className={`mt-3 text-sm font-semibold ${isDark ? 'text-cv-green-400' : 'text-cv-green-800'}`}>
+                        {staySpendSummary(bm.spend)}
+                      </p>
+                    )}
                   </div>
+                  {spendFormFor === bm.id && (
+                    <div className={`px-4 py-4 border-t ${dividerCls}`}>
+                      <StaySpendForm
+                        hotelName={bm.title}
+                        initial={bm.spend}
+                        defaultNights={bm.booking ? nightsBetween(bm.booking.check_in, bm.booking.check_out) : nights}
+                        onCancel={() => setSpendFormFor(null)}
+                        onSave={(spend) => { updateBookmark(bm.id, { spend }); setSpendFormFor(null); }}
+                      />
+                    </div>
+                  )}
                   <div className={`flex flex-wrap items-center justify-between gap-y-2 px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       <BookedToggle booked={!!bm.booking} onClick={() => toggleBookedHotel(bm.id)} isDark={isDark} />
+                      {spendFormFor !== bm.id && (
+                        <button
+                          type="button"
+                          onClick={() => setSpendFormFor(bm.id)}
+                          className={`min-h-11 text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
+                        >
+                          {bm.spend ? 'Edit what you spent' : 'Add what you spent'}
+                        </button>
+                      )}
                       {bm.booking && (
                         <div className="flex items-center gap-1.5">
                           <label className="sr-only" htmlFor={`checkin-${bm.id}`}>Check-in date for {bm.title}</label>

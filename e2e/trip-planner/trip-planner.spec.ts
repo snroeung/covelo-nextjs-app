@@ -177,6 +177,46 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(page.getByTestId('saved-flight').filter({ hasText: 'E2E Air' })).toHaveCount(0);
   });
 
+  test('a saved stay records what you spent, in cash or points', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+    const tripId = tripUrl!.split('/').pop()!;
+    await page.evaluate((id) => {
+      const bm = {
+        id: 'e2e-spend-hotel', trip_id: id, type: 'hotel', item_id: 'place:e2e-spend', title: 'E2E Spend Hotel',
+        saved_at: new Date().toISOString(),
+        data: { source: 'places', id: 'place:e2e-spend', check_in_date: '2027-03-01', check_out_date: '2027-03-04',
+          accommodation: { id: 'place:e2e-spend', name: 'E2E Spend Hotel', rating: null, amenities: [], photos: [], location: { address: { line_one: '1 Dock St' } } } },
+      };
+      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
+      localStorage.setItem('covelo_bookmarks', JSON.stringify([...all.filter((b: { id: string }) => b.id !== bm.id), bm]));
+    }, tripId);
+    await page.reload();
+
+    const hotel = page.getByTestId('saved-hotel').filter({ hasText: 'E2E Spend Hotel' });
+    await hotel.getByRole('button', { name: 'Add what you spent' }).click();
+    const form = hotel.getByTestId('stay-spend-form');
+    await form.getByLabel('Nights').fill('3');
+    await form.getByLabel('Price per night').fill('219');
+    await form.getByRole('button', { name: 'Save stay' }).click();
+    await expect(hotel.getByTestId('stay-spend-summary')).toHaveText('3 nights · $219 a night · $657 total');
+
+    await hotel.getByRole('button', { name: 'Edit what you spent' }).click();
+    await form.getByRole('button', { name: 'Points' }).click();
+    await form.getByRole('button', { name: 'Total' }).click();
+    await form.getByLabel('Points total').fill('60000');
+    await form.getByLabel('Program (optional)').fill('World of Hyatt');
+    const axe = await new AxeBuilder({ page }).include('[data-testid="stay-spend-form"]').analyze();
+    expect(axe.violations).toEqual([]);
+    await form.getByRole('button', { name: 'Save stay' }).click();
+    await expect(hotel.getByTestId('stay-spend-summary')).toHaveText('3 nights · 20,000 points a night · 60,000 points total · World of Hyatt');
+
+    await page.evaluate(() => {
+      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
+      localStorage.setItem('covelo_bookmarks', JSON.stringify(all.filter((b: { id: string }) => b.id !== 'e2e-spend-hotel')));
+    });
+  });
+
   test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
     await page.goto(tripUrl!);
