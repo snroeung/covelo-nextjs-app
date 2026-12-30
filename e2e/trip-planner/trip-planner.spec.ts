@@ -159,7 +159,10 @@ test.describe.serial('Trip planner detail page', () => {
 
     await form.getByLabel('Airline').fill('E2E Air');
     await form.getByLabel('Flight number').fill('UA 1532');
-    await form.getByLabel('From').fill('phl');
+    // From uses the airport lookup: type a city, pick the airport.
+    await form.getByLabel('From').fill('philadelphia');
+    await form.getByRole('option', { name: /PHL/ }).first().click();
+    await expect(form.getByLabel('From')).toHaveValue(/^PHL · /);
     await form.getByLabel('To').fill('SFO');
     await form.getByLabel('Departs').fill('2027-03-04');
     await form.getByLabel('Outbound departure time').fill('08:05');
@@ -176,7 +179,14 @@ test.describe.serial('Trip planner detail page', () => {
     const saved = page.getByTestId('saved-flight').filter({ hasText: 'E2E Air' });
     await expect(saved).toBeVisible();
     await expect(saved).toContainText('PHL');
-    await expect(saved).toContainText(/you paid \$312/i);
+    await expect(saved).not.toContainText(/added by you/i);
+    await expect(saved.getByTestId('flight-paid')).toContainText('$312');
+
+    // The price can be changed on the card.
+    await saved.getByRole('button', { name: /^Edit price for/ }).click();
+    await saved.getByTestId('flight-price-form').getByLabel('Price you paid').fill('289');
+    await saved.getByRole('button', { name: 'Save price' }).click();
+    await expect(saved.getByTestId('flight-paid')).toContainText('$289');
 
     await saved.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByTestId('saved-flight').filter({ hasText: 'E2E Air' })).toHaveCount(0);
@@ -211,7 +221,8 @@ test.describe.serial('Trip planner detail page', () => {
     await form.getByLabel('Nights').fill('3');
     await form.getByLabel('Price per night').fill('219');
     await form.getByRole('button', { name: 'Save stay' }).click();
-    await expect(hotel.getByTestId('stay-spend-summary')).toHaveText('3 nights · $219 a night · $657 total');
+    await expect(hotel.getByTestId('hotel-paid')).toContainText('$657');
+    await expect(hotel.getByTestId('hotel-paid')).toContainText('$219 a night · 3 nights');
 
     await hotel.getByRole('button', { name: 'Edit what you spent at E2E Spend Hotel' }).click();
     await form.getByRole('button', { name: 'Points' }).click();
@@ -221,7 +232,8 @@ test.describe.serial('Trip planner detail page', () => {
     const axe = await new AxeBuilder({ page }).include('[data-testid="stay-spend-form"]').analyze();
     expect(axe.violations).toEqual([]);
     await form.getByRole('button', { name: 'Save stay' }).click();
-    await expect(hotel.getByTestId('stay-spend-summary')).toHaveText('3 nights · 20,000 points a night · 60,000 points total · World of Hyatt');
+    await expect(hotel.getByTestId('hotel-paid')).toContainText('60,000 points');
+    await expect(hotel.getByTestId('hotel-paid')).toContainText('20,000 a night · 3 nights · World of Hyatt');
 
     await page.evaluate(() => {
       const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');

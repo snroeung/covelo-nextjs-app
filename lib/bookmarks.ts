@@ -50,6 +50,19 @@ export function staySpendSummary(spend: StaySpend): string {
   return parts.join(' · ');
 }
 
+/** The card's "You paid" figure and the line under it, e.g. "$657" and "$219 a night · 3 nights". */
+export function staySpendParts(spend: StaySpend): { amount: string; detail: string } {
+  const nights = Math.max(1, Math.round(spend.nights));
+  const perNight = spend.basis === 'per_night' ? spend.amount : spend.amount / nights;
+  const total = spend.basis === 'total' ? spend.amount : spend.amount * nights;
+  const detail = [
+    `${spend.paidWith === 'cash' ? fmtAmount(perNight, 'cash') : Math.round(perNight).toLocaleString('en-US')} a night`,
+    `${nights} night${nights === 1 ? '' : 's'}`,
+    ...(spend.paidWith === 'points' && spend.program?.trim() ? [spend.program.trim()] : []),
+  ];
+  return { amount: fmtAmount(total, spend.paidWith), detail: detail.join(' · ') };
+}
+
 /** First problem with a stay's spend, worded for the form, or null. */
 export function staySpendError(spend: Partial<StaySpend>): string | null {
   if (!spend.nights || !Number.isInteger(spend.nights) || spend.nights < 1) return 'Enter how many nights you stayed.';
@@ -121,7 +134,7 @@ export function removeBookmark(id: string): void {
   persist(load().filter((b) => b.id !== id));
 }
 
-export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend'>>): void {
+export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend' | 'data'>>): void {
   const booking = patch.booking;
   // Keep the check_out ≥ check_in invariant: an inverted range would hide the stay from every day.
   const safe = booking && booking.check_out < booking.check_in

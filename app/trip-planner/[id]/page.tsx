@@ -11,7 +11,7 @@ import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
 import { useBookmarks } from '@/hooks/useBookmarks';
-import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId, staySpendSummary } from '@/lib/bookmarks';
+import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId, staySpendParts } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
@@ -20,7 +20,8 @@ import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
 import { ManualFlightForm } from '@/components/trips/ManualFlightForm';
 import { StaySpendForm } from '@/components/trips/StaySpendForm';
-import { isManualFlight } from '@/lib/flights/manualOffer';
+import { isManualFlight, withPricePaid } from '@/lib/flights/manualOffer';
+import { FlightPriceForm } from '@/components/trips/FlightPriceForm';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
 import { useQuery } from '@tanstack/react-query';
@@ -288,6 +289,8 @@ export default function TripDetailPage() {
   const [addingFlight, setAddingFlight] = useState(false);
   // Lodging section → the saved stay whose spending form is open.
   const [spendFormFor, setSpendFormFor] = useState<string | null>(null);
+  // Which hand-entered flight's price is open for editing.
+  const [priceFormFor, setPriceFormFor] = useState<string | null>(null);
 
   // Lodging section → the map's Places panel filtered to hotels.
   function openHotelsOnMap() {
@@ -1717,8 +1720,20 @@ export default function TripDetailPage() {
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
-                    <FlightCard offer={bm.data} />
+                    <FlightCard
+                      offer={bm.data}
+                      onEditPrice={isManualFlight(bm.data) && priceFormFor !== bm.id ? () => setPriceFormFor(bm.id) : undefined}
+                    />
                   </div>
+                  {priceFormFor === bm.id && (
+                    <div className={`px-4 py-4 border-t ${dividerCls}`}>
+                      <FlightPriceForm
+                        initial={parseFloat(bm.data?.total_amount ?? '') || undefined}
+                        onCancel={() => setPriceFormFor(null)}
+                        onSave={(price) => { updateBookmark(bm.id, { data: withPricePaid(bm.data, price) }); setPriceFormFor(null); }}
+                      />
+                    </div>
+                  )}
                   <div className={`flex items-center justify-between px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex items-center gap-2">
                       <BookedToggle booked={bookedFlights.has(bm.id)} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
@@ -1783,23 +1798,25 @@ export default function TripDetailPage() {
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
-                    <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail} />
                     {/* What you spent belongs to a booked stay, so it only shows once Booked is ticked. */}
-                    {bm.booking && spendFormFor !== bm.id && (
-                      <p className={`mt-3 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold ${
-                        bm.spend ? (isDark ? 'text-cv-green-400' : 'text-cv-green-800') : muted
-                      }`}>
-                        <span data-testid="stay-spend-summary">{bm.spend ? staySpendSummary(bm.spend) : 'What you spent: not added yet'}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSpendFormFor(bm.id)}
-                          aria-label={`${bm.spend ? 'Edit' : 'Add'} what you spent at ${bm.title}`}
-                          className={`text-xs font-semibold underline-offset-2 hover:underline ${isDark ? 'text-cv-lime-400' : 'text-cv-lime-700'}`}
-                        >
-                          {bm.spend ? 'Edit' : 'Add'}
-                        </button>
-                      </p>
-                    )}
+                    <HotelCard
+                      searchResult={bm.data}
+                      defaultCollapsed
+                      onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail}
+                      paid={bm.booking && spendFormFor !== bm.id ? {
+                        ...(bm.spend ? staySpendParts(bm.spend) : { amount: null }),
+                        action: (
+                          <button
+                            type="button"
+                            onClick={() => setSpendFormFor(bm.id)}
+                            aria-label={`${bm.spend ? 'Edit' : 'Add'} what you spent at ${bm.title}`}
+                            className={`min-h-11 px-2 md:px-0 text-xs font-semibold underline-offset-2 hover:underline ${isDark ? 'text-cv-lime-400' : 'text-cv-lime-700'}`}
+                          >
+                            {bm.spend ? 'Edit price' : 'Add price'}
+                          </button>
+                        ),
+                      } : undefined}
+                    />
                   </div>
                   {bm.booking && spendFormFor === bm.id && (
                     <div className={`px-4 py-4 border-t ${dividerCls}`}>

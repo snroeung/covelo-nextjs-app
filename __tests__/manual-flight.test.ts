@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildManualOffer, manualFlightError, manualFlightFieldErrors, splitFlightNumber, isManualFlight, type ManualFlightInput } from '@/lib/flights/manualOffer';
+import { buildManualOffer, cabinLabel, manualFlightError, manualFlightFieldErrors, withPricePaid, splitFlightNumber, isManualFlight, type ManualFlightInput } from '@/lib/flights/manualOffer';
 import { buildRouteViews } from '@/lib/flights/itinerary';
 
 const leg = {
@@ -67,10 +67,23 @@ describe('flights added by hand', () => {
 
   it('has no field errors for a complete flight, and points at the field that is wrong', () => {
     expect(manualFlightFieldErrors(roundTrip)).toEqual({});
-    expect(manualFlightFieldErrors({ ...roundTrip, outbound: { ...leg, from: 'Philly' } })).toEqual({ 'outbound.from': 'Use a 3-letter code' });
+    expect(manualFlightFieldErrors({ ...roundTrip, outbound: { ...leg, from: 'Philly' } })).toEqual({ 'outbound.from': 'Pick an airport from the list' });
     expect(manualFlightFieldErrors({ ...roundTrip, outbound: { ...leg, arriveTime: '07:00' } })).toHaveProperty(['outbound.arriveDate']);
     expect(manualFlightFieldErrors({ ...roundTrip, inbound: { ...roundTrip.inbound!, departDate: '2027-03-03' } }))
       .toHaveProperty(['inbound.departDate']);
     expect(manualFlightFieldErrors({ ...roundTrip, pricePaid: NaN })).toEqual({ price: 'Enter a number' });
+  });
+
+  it('sets or clears the price paid without touching the rest of the flight', () => {
+    const offer = buildManualOffer({ outbound: leg, cabin: 'economy' }, 'manual:3');
+    const priced = withPricePaid(offer, 289.5);
+    expect(priced).toMatchObject({ total_amount: '289.50', total_currency: 'USD', id: 'manual:3' });
+    expect(priced.slices).toEqual(offer.slices);
+    expect('total_amount' in withPricePaid(priced, undefined)).toBe(false);
+  });
+
+  it('names the cabin for the card header', () => {
+    expect(cabinLabel('premium_economy')).toBe('Premium economy');
+    expect(cabinLabel(undefined)).toBeNull();
   });
 });

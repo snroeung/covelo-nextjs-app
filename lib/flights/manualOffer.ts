@@ -87,8 +87,8 @@ export function manualFlightFieldErrors(input: ManualFlightInput): Partial<Recor
     if (needsAirports) {
       const from = (leg.from ?? '').trim().toUpperCase();
       const to = (leg.to ?? '').trim().toUpperCase();
-      if (!from) set('from', 'Required'); else if (!AIRPORT.test(from)) set('from', 'Use a 3-letter code');
-      if (!to) set('to', 'Required'); else if (!AIRPORT.test(to)) set('to', 'Use a 3-letter code');
+      if (!from) set('from', 'Required'); else if (!AIRPORT.test(from)) set('from', 'Pick an airport from the list');
+      if (!to) set('to', 'Required'); else if (!AIRPORT.test(to)) set('to', 'Pick an airport from the list');
     }
     if (!DATE.test(leg.departDate ?? '')) set('departDate', 'Required');
     if (!TIME.test(leg.departTime ?? '')) set('departTime', 'Required');
@@ -155,4 +155,19 @@ export function buildManualOffer(input: ManualFlightInput, id: string) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function isManualFlight(offer: any): boolean {
   return offer?.source === 'manual';
+}
+
+/** The same offer with what the traveller paid set, or cleared when `price` is undefined. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function withPricePaid<T extends Record<string, any>>(offer: T, price: number | undefined): T {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { total_amount, total_currency, ...rest } = offer;
+  return (price === undefined ? rest : { ...rest, total_amount: price.toFixed(2), total_currency: 'USD' }) as unknown as T;
+}
+
+const CABIN_LABEL: Record<string, string> = {
+  economy: 'Economy', premium_economy: 'Premium economy', business: 'Business', first: 'First',
+};
+export function cabinLabel(cabin: string | undefined): string | null {
+  return cabin ? CABIN_LABEL[cabin] ?? null : null;
 }

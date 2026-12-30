@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { staySpendError, staySpendFieldErrors, staySpendSummary } from '@/lib/bookmarks';
+import { staySpendError, staySpendFieldErrors, staySpendParts, staySpendSummary } from '@/lib/bookmarks';
 
 describe('what a traveller spent on a stay', () => {
   it('works out the total from a cash price per night', () => {
@@ -32,5 +32,12 @@ describe('what a traveller spent on a stay', () => {
       nights: 'Enter a whole number of nights', amount: 'Enter what you spent',
     });
     expect(staySpendFieldErrors({ nights: 2, paidWith: 'cash', basis: 'total', amount: 300 })).toEqual({});
+  });
+
+  it('splits the spend into the card figure and the line under it', () => {
+    expect(staySpendParts({ nights: 3, paidWith: 'cash', basis: 'per_night', amount: 219 }))
+      .toEqual({ amount: '$657', detail: '$219 a night · 3 nights' });
+    expect(staySpendParts({ nights: 3, paidWith: 'points', basis: 'total', amount: 60000, program: 'World of Hyatt' }))
+      .toEqual({ amount: '60,000 points', detail: '20,000 a night · 3 nights · World of Hyatt' });
   });
 });

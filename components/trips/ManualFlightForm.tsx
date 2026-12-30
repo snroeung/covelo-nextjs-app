@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { btn } from '@/components/ui/button';
 import { FIELD } from '@/components/ui/field';
+import { AirportField } from '@/components/trips/AirportField';
 import {
   buildManualOffer, manualFlightFieldErrors, type ManualCabin, type ManualFieldKey, type ManualFlightInput, type ManualLeg,
 } from '@/lib/flights/manualOffer';
@@ -125,8 +126,22 @@ export function ManualFlightForm({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {field('outbound', out, setOut, 'airline', 'Airline', { placeholder: 'United', autoComplete: 'off' })}
         {field('outbound', out, setOut, 'flightNumber', 'Flight number', { placeholder: 'UA 1532', autoComplete: 'off', required: false })}
-        {field('outbound', out, setOut, 'from', 'From', { placeholder: 'PHL', maxLength: 3, autoComplete: 'off' })}
-        {field('outbound', out, setOut, 'to', 'To', { placeholder: 'SFO', maxLength: 3, autoComplete: 'off' })}
+        <AirportField
+          label="From"
+          code={out.from}
+          onChange={(from) => setOut({ ...out, from })}
+          error={errors['outbound.from']}
+          labelClassName="text-[11px] font-semibold text-gph-muted"
+          inputClassName={errors['outbound.from'] ? INVALID : ''}
+        />
+        <AirportField
+          label="To"
+          code={out.to}
+          onChange={(to) => setOut({ ...out, to })}
+          error={errors['outbound.to']}
+          labelClassName="text-[11px] font-semibold text-gph-muted"
+          inputClassName={errors['outbound.to'] ? INVALID : ''}
+        />
         {field('outbound', out, setOut, 'departDate', 'Departs', { type: 'date' })}
         {field('outbound', out, setOut, 'departTime', 'Time', { type: 'time', 'aria-label': 'Outbound departure time' })}
         {field('outbound', out, setOut, 'arriveDate', 'Arrives', { type: 'date' })}

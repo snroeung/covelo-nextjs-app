@@ -12,7 +12,7 @@ import { CompareModal } from '@/components/booking/CompareModal';
 import { useRankedViews } from '@/hooks/useRankedViews';
 import { flightQuoteDates, flightSubjectKey } from '@/lib/reports/subject';
 import type { OptionRowView } from '@/lib/points/rowView';
-import { isManualFlight } from '@/lib/flights/manualOffer';
+import { cabinLabel, isManualFlight } from '@/lib/flights/manualOffer';
 import { buildRouteViews, getAirlineColor, getOfferFlightInfo, getOfferTripDates, totalTripDuration, type RouteView } from '@/lib/flights/itinerary';
 
 // ---------------------------------------------------------------------------
@@ -193,7 +193,7 @@ function BestValueStrip({ totalAmount, best, hasPoints, onCompare, isDark, textP
 // ---------------------------------------------------------------------------
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function FlightCard({ offer, repricing = false }: { offer: any; repricing?: boolean }) {
+export function FlightCard({ offer, repricing = false, onEditPrice }: { offer: any; repricing?: boolean; onEditPrice?: () => void }) {
   const { isDark } = useTheme();
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -224,8 +224,10 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
   const tripWord = isRoundTrip ? 'Round trip' : 'One way';
   const scopeAdj = isRoundTrip ? 'round-trip' : 'one-way';
   const priceLabel = totalAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const cabin = cabinLabel(offer.cabin_class);
+  // A flight typed in by hand shows its trip shape up top; what was paid sits in the band below.
   const tripMeta = manual
-    ? (totalAmount > 0 ? `YOU PAID ${priceLabel}` : `${tripWord} · added by you`)
+    ? [tripWord, cabin].filter(Boolean).join(' · ')
     : `FROM ${priceLabel}`;
   const tripMetaCls = isDark ? 'text-gph-dark-muted' : 'text-gray-600';
 
@@ -297,6 +299,36 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
           />
         ))}
       </div>
+
+      {/* 4a. What was paid, for a flight typed in by hand */}
+      {manual && (
+        <div
+          data-testid="flight-paid"
+          className={`flex items-center justify-between gap-3 px-3.5 md:px-5 py-1 border-t ${dividerCls} ${isDark ? 'bg-gph-dark-linesoft/40' : 'bg-gray-50'}`}
+        >
+          <div className="flex flex-col py-1">
+            <span className={`text-[10px] font-bold font-mono uppercase tracking-widest ${textMuted}`}>You paid</span>
+            {totalAmount > 0 ? (
+              <>
+                <span className={`text-base md:text-lg font-extrabold tracking-tight leading-tight ${textPrimary}`}>{priceLabel}</span>
+                <span className={`text-xs ${textMuted}`}>{tripWord}</span>
+              </>
+            ) : (
+              <span className={`text-sm font-semibold ${textMuted}`}>No price added</span>
+            )}
+          </div>
+          {onEditPrice && (
+            <button
+              type="button"
+              onClick={onEditPrice}
+              aria-label={`${totalAmount > 0 ? 'Edit' : 'Add'} price for ${airline} ${originCode} to ${destCode}`}
+              className={`min-h-11 px-2 text-xs font-semibold ${isDark ? 'text-cv-lime-400' : 'text-cv-lime-700'} hover:underline underline-offset-2`}
+            >
+              {totalAmount > 0 ? 'Edit price' : 'Add price'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 4. FROM cash + best value + Compare (none for a flight typed in by hand) */}
       {!manual && <BestValueStrip
