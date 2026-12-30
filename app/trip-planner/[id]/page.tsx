@@ -11,7 +11,7 @@ import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
 import { useBookmarks } from '@/hooks/useBookmarks';
-import { stayPhaseForDay } from '@/lib/bookmarks';
+import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
@@ -208,7 +208,7 @@ export default function TripDetailPage() {
     scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
-  const { flights, hotels, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
+  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
   const trip: Trip | undefined = trips.find((t) => t.id === tripId);
 
   // Map expanded overlay
@@ -290,6 +290,16 @@ export default function TripDetailPage() {
 
   function addNearbyPlace(place: NearbyPlace) {
     if (!trip) return;
+    // Hotels go to the saved stays under Lodging, not the itinerary.
+    if (nearbyCategory === 'hotels') {
+      addBookmark({
+        type: 'hotel',
+        title: place.name,
+        item_id: placeHotelItemId(place.id),
+        data: hotelBookmarkFromPlace(place, trip.start_date, trip.end_date),
+      });
+      return;
+    }
     const id = addActivity(trip.id, place.name, place.address, { lat: place.lat, lng: place.lng });
     // Same-tick updaters run in order, so the pool activity exists when it's scheduled.
     if (addToDay) scheduleActivityFromPool(trip.id, addToDay, id);
@@ -1213,6 +1223,7 @@ export default function TripDetailPage() {
                               }`}
                             />
                           </div>
+                          {!isPlaceHotel(h.data) && (
                           <button
                             type="button"
                             onClick={() => setHotelDetail(h.data)}
@@ -1220,6 +1231,7 @@ export default function TripDetailPage() {
                           >
                             Hotel details & points →
                           </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1542,8 +1554,12 @@ export default function TripDetailPage() {
                             key={p.id}
                             place={p}
                             active={highlightedHotelId === p.id || selectedPlaceId === p.id}
-                            added={addedPlaceIds.has(p.id)}
-                            addLabel={addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Add to trip'}
+                            added={nearbyCategory === 'hotels'
+                              ? hotels.some((h) => h.item_id === placeHotelItemId(p.id))
+                              : addedPlaceIds.has(p.id)}
+                            addLabel={nearbyCategory === 'hotels'
+                              ? 'Add to stays'
+                              : addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Add to trip'}
                             onAdd={() => addNearbyPlace(p)}
                             onSelect={() => setSelectedPlaceId(p.id)}
                             onHoverStart={() => setHighlightedHotelId(p.id)}
@@ -1615,8 +1631,8 @@ export default function TripDetailPage() {
         <SectionHead
           isDark={isDark}
           label={`Flights · ${flights.length} saved · ${bookedFlightCount} booked`}
-          title="Flights you've shortlisted"
-          right={
+          title="Flights you've saved"
+          right={flightSearchEnabled ? (
             <Link
               href={`/?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
               className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
@@ -1625,7 +1641,7 @@ export default function TripDetailPage() {
             >
               + Search more
             </Link>
-          }
+          ) : undefined}
         />
         <div className={`px-6 pb-10 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
           {flights.length === 0 ? (
@@ -1683,7 +1699,7 @@ export default function TripDetailPage() {
         <SectionHead
           isDark={isDark}
           label={`Lodging · ${hotels.length} saved · ${bookedHotelCount} booked`}
-          title="Stays you've shortlisted"
+          title="Where you're staying"
           right={
             <button
               type="button"
@@ -1722,7 +1738,7 @@ export default function TripDetailPage() {
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
-                    <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={setHotelDetail} />
+                    <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail} />
                   </div>
                   <div className={`flex flex-wrap items-center justify-between gap-y-2 px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1756,13 +1772,15 @@ export default function TripDetailPage() {
                           />
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setHotelDetail(bm.data)}
-                        className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
-                      >
-                        Compare points →
-                      </button>
+                      {!isPlaceHotel(bm.data) && (
+                        <button
+                          type="button"
+                          onClick={() => setHotelDetail(bm.data)}
+                          className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
+                        >
+                          Compare points →
+                        </button>
+                      )}
                     </div>
                     <button
                       onClick={() => removeBookmark(bm.id)}

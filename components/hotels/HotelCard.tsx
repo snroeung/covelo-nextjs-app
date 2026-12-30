@@ -98,7 +98,9 @@ export function HotelCard({ searchResult, onOpenDetail }: { searchResult: any; d
         {/* Info — phones: a 104px thumbnail beside a compact column, price on the bottom row */}
         <div className={`flex flex-col flex-1 min-w-0 overflow-hidden border-l md:border-l-0 ${dividerCls}`}>
           <div className="flex-1 p-3 md:p-5 overflow-hidden flex flex-col md:block">
-            {/* Cash price — the room-level redemption comparison prices against it */}
+            {/* Cash price — the room-level redemption comparison prices against it. A stay
+                shortlisted from the map has no price, so it shows none. */}
+            {totalAmount > 0 && (
             <div className={`order-last mt-auto pt-2 border-t flex items-baseline gap-2 md:order-none md:mt-0 md:pt-0 md:border-t-0 md:block md:float-right md:ml-4 md:text-right ${dividerCls}`}>
               <p className={`text-[9px] md:text-[10px] font-bold font-mono tracking-widest uppercase md:mb-1 ${textMuted}`}>
                 From
@@ -108,6 +110,7 @@ export function HotelCard({ searchResult, onOpenDetail }: { searchResult: any; d
               </p>
               <p className={`ml-auto md:ml-0 text-[11px] md:text-xs md:mt-0.5 whitespace-nowrap ${textMuted}`}>{fmtMoney(perNight)}/night</p>
             </div>
+            )}
 
             {/* Hotel class stars */}
             <div className="flex items-center gap-2 mb-1 md:mb-1.5 order-2 md:order-none">

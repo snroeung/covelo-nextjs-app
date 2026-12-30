@@ -123,8 +123,21 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(results).toContainText('E2E Harbor Hotel', { timeout: 15_000 });
     expect(categories).toContain('hotels');
 
+    // Adding a hotel shortlists it under Lodging, not in the itinerary.
+    const hotelRow = results.getByTestId('nearby-place').filter({ hasText: 'E2E Harbor Hotel' });
+    await hotelRow.getByRole('button', { name: 'Add to stays' }).click();
+    await expect(hotelRow.getByRole('button', { name: /added/i })).toBeDisabled();
+    await page.getByRole('button', { name: /collapse/i }).click();
+    await expect(page.getByTestId('saved-hotel').filter({ hasText: 'E2E Harbor Hotel' })).toBeVisible();
+    await expect(page.getByText('Things to Do · not yet scheduled').locator('..')).not.toContainText('E2E Harbor Hotel');
+
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations).toEqual([]);
+
+    await page.evaluate(() => {
+      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
+      localStorage.setItem('covelo_bookmarks', JSON.stringify(all.filter((b: { item_id: string }) => b.item_id !== 'place:e2e-lodging')));
+    });
   });
 
   test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {

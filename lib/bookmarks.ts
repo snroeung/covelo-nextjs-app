@@ -81,6 +81,52 @@ export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'bookin
   persist(load().map((b) => (b.id === id ? { ...b, ...safe } : b)));
 }
 
+/** A hotel found on the trip map (Google Places `lodging`), with no price source behind it. */
+export interface PlaceHotel {
+  id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  photoUrl: string | null;
+}
+
+/** Bookmark item id for a map hotel — prefixed so it never collides with an old search result id. */
+export function placeHotelItemId(placeId: string): string {
+  return `place:${placeId}`;
+}
+
+/**
+ * Shortlisted-stay data for a hotel picked from the map. Shaped like the search result that
+ * HotelCard renders (accommodation name, address, photo, coordinates) with no rate, and marked
+ * `source: 'places'` so the trip page knows there are no rooms or points to compare.
+ */
+export function hotelBookmarkFromPlace(place: PlaceHotel, checkIn: string, checkOut: string) {
+  return {
+    source: 'places' as const,
+    id: placeHotelItemId(place.id),
+    check_in_date: checkIn,
+    check_out_date: checkOut,
+    accommodation: {
+      id: placeHotelItemId(place.id),
+      name: place.name,
+      rating: null,
+      amenities: [],
+      photos: place.photoUrl ? [{ url: place.photoUrl }] : [],
+      location: {
+        address: { line_one: place.address },
+        geographic_coordinates: { latitude: place.lat, longitude: place.lng },
+      },
+    },
+  };
+}
+
+/** True for a stay shortlisted from the map, which has no rooms or points comparison. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function isPlaceHotel(data: any): boolean {
+  return data?.source === 'places';
+}
+
 export function getBookmarksForTrip(trip_id: string): Bookmark[] {
   return load().filter((b) => b.trip_id === trip_id);
 }
