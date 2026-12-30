@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildManualOffer, manualFlightError, splitFlightNumber, isManualFlight, type ManualFlightInput } from '@/lib/flights/manualOffer';
+import { buildManualOffer, manualFlightError, manualFlightFieldErrors, splitFlightNumber, isManualFlight, type ManualFlightInput } from '@/lib/flights/manualOffer';
 import { buildRouteViews } from '@/lib/flights/itinerary';
 
 const leg = {
@@ -52,5 +52,25 @@ describe('flights added by hand', () => {
     expect(manualFlightError({ ...roundTrip, outbound: { ...leg, arriveTime: '07:00' } })).toMatch(/arrives before it departs/);
     expect(manualFlightError({ ...roundTrip, inbound: { ...roundTrip.inbound!, departDate: '2027-03-03' } })).toMatch(/return flight leaves before/);
     expect(manualFlightError({ ...roundTrip, pricePaid: NaN })).toMatch(/number/);
+  });
+
+  it('marks every missing required field, and leaves the optional ones alone', () => {
+    const blank = { airline: '', flightNumber: '', from: '', to: '', departDate: '', departTime: '', arriveDate: '', arriveTime: '' };
+    const errors = manualFlightFieldErrors({ outbound: blank, inbound: blank, cabin: 'economy' });
+    expect(Object.keys(errors).sort()).toEqual([
+      'inbound.airline', 'inbound.arriveDate', 'inbound.arriveTime', 'inbound.departDate', 'inbound.departTime',
+      'outbound.airline', 'outbound.arriveDate', 'outbound.arriveTime', 'outbound.departDate', 'outbound.departTime',
+      'outbound.from', 'outbound.to',
+    ]);
+    expect(errors['outbound.airline']).toBe('Required');
+  });
+
+  it('has no field errors for a complete flight, and points at the field that is wrong', () => {
+    expect(manualFlightFieldErrors(roundTrip)).toEqual({});
+    expect(manualFlightFieldErrors({ ...roundTrip, outbound: { ...leg, from: 'Philly' } })).toEqual({ 'outbound.from': 'Use a 3-letter code' });
+    expect(manualFlightFieldErrors({ ...roundTrip, outbound: { ...leg, arriveTime: '07:00' } })).toHaveProperty(['outbound.arriveDate']);
+    expect(manualFlightFieldErrors({ ...roundTrip, inbound: { ...roundTrip.inbound!, departDate: '2027-03-03' } }))
+      .toHaveProperty(['inbound.departDate']);
+    expect(manualFlightFieldErrors({ ...roundTrip, pricePaid: NaN })).toEqual({ price: 'Enter a number' });
   });
 });

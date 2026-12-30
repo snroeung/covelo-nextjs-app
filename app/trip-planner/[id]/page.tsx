@@ -360,6 +360,9 @@ export default function TripDetailPage() {
     updateBookmark(id, {
       booking: bm.booking ? undefined : { check_in: trip.start_date, check_out: trip.end_date },
     });
+    // Marking a stay booked opens "what you spent" right away; unbooking closes it.
+    if (!bm.booking && !bm.spend) setSpendFormFor(id);
+    else if (bm.booking) setSpendFormFor((cur) => (cur === id ? null : cur));
   }
   function setHotelBookingDate(id: string, field: 'check_in' | 'check_out', value: string) {
     const bm = hotels.find((h) => h.id === id);
@@ -1781,13 +1784,24 @@ export default function TripDetailPage() {
                 }`}>
                   <div className="p-4">
                     <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail} />
-                    {bm.spend && spendFormFor !== bm.id && (
-                      <p data-testid="stay-spend-summary" className={`mt-3 text-sm font-semibold ${isDark ? 'text-cv-green-400' : 'text-cv-green-800'}`}>
-                        {staySpendSummary(bm.spend)}
+                    {/* What you spent belongs to a booked stay, so it only shows once Booked is ticked. */}
+                    {bm.booking && spendFormFor !== bm.id && (
+                      <p className={`mt-3 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold ${
+                        bm.spend ? (isDark ? 'text-cv-green-400' : 'text-cv-green-800') : muted
+                      }`}>
+                        <span data-testid="stay-spend-summary">{bm.spend ? staySpendSummary(bm.spend) : 'What you spent: not added yet'}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSpendFormFor(bm.id)}
+                          aria-label={`${bm.spend ? 'Edit' : 'Add'} what you spent at ${bm.title}`}
+                          className={`text-xs font-semibold underline-offset-2 hover:underline ${isDark ? 'text-cv-lime-400' : 'text-cv-lime-700'}`}
+                        >
+                          {bm.spend ? 'Edit' : 'Add'}
+                        </button>
                       </p>
                     )}
                   </div>
-                  {spendFormFor === bm.id && (
+                  {bm.booking && spendFormFor === bm.id && (
                     <div className={`px-4 py-4 border-t ${dividerCls}`}>
                       <StaySpendForm
                         hotelName={bm.title}
@@ -1801,15 +1815,6 @@ export default function TripDetailPage() {
                   <div className={`flex flex-wrap items-center justify-between gap-y-2 px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       <BookedToggle booked={!!bm.booking} onClick={() => toggleBookedHotel(bm.id)} isDark={isDark} />
-                      {spendFormFor !== bm.id && (
-                        <button
-                          type="button"
-                          onClick={() => setSpendFormFor(bm.id)}
-                          className={`min-h-11 text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
-                        >
-                          {bm.spend ? 'Edit what you spent' : 'Add what you spent'}
-                        </button>
-                      )}
                       {bm.booking && (
                         <div className="flex items-center gap-1.5">
                           <label className="sr-only" htmlFor={`checkin-${bm.id}`}>Check-in date for {bm.title}</label>

@@ -149,9 +149,13 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(form).toBeVisible();
     await form.getByRole('button', { name: 'One way' }).click();
 
-    // Saving with missing fields explains what's missing.
+    // Saving with missing fields highlights each one in place; the optional ones stay unmarked.
     await form.getByRole('button', { name: 'Save flight' }).click();
-    await expect(form.getByRole('alert')).toContainText(/airline/i);
+    await expect(form.getByRole('alert')).toContainText(/fix the 5 highlighted fields/i);
+    await expect(form.getByLabel('Airline')).toHaveAttribute('aria-invalid', 'true');
+    await expect(form.getByLabel('Airline')).toBeFocused();
+    await expect(form.getByLabel('Flight number')).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(form.getByTestId('field-error')).toHaveCount(5);
 
     await form.getByLabel('Airline').fill('E2E Air');
     await form.getByLabel('Flight number').fill('UA 1532');
@@ -162,6 +166,7 @@ test.describe.serial('Trip planner detail page', () => {
     await form.getByLabel('Arrives').fill('2027-03-04');
     await form.getByLabel('Outbound arrival time').fill('11:32');
     await form.getByLabel('Price you paid (optional)').fill('312');
+    await expect(form.getByTestId('field-error')).toHaveCount(0);
 
     const axe = await new AxeBuilder({ page }).include('[data-testid="manual-flight-form"]').analyze();
     expect(axe.violations).toEqual([]);
@@ -194,14 +199,21 @@ test.describe.serial('Trip planner detail page', () => {
     await page.reload();
 
     const hotel = page.getByTestId('saved-hotel').filter({ hasText: 'E2E Spend Hotel' });
-    await hotel.getByRole('button', { name: 'Add what you spent' }).click();
+    // No spending fields until the stay is booked; ticking Booked opens them.
+    await expect(hotel.getByTestId('stay-spend-form')).toHaveCount(0);
+    await expect(hotel.getByRole('button', { name: /what you spent/i })).toHaveCount(0);
+    await hotel.getByRole('button', { name: 'Mark booked' }).click();
     const form = hotel.getByTestId('stay-spend-form');
+    await expect(form).toBeVisible();
+    await form.getByLabel('Nights').fill('');
+    await form.getByRole('button', { name: 'Save stay' }).click();
+    await expect(form.getByTestId('field-error')).toHaveCount(2);
     await form.getByLabel('Nights').fill('3');
     await form.getByLabel('Price per night').fill('219');
     await form.getByRole('button', { name: 'Save stay' }).click();
     await expect(hotel.getByTestId('stay-spend-summary')).toHaveText('3 nights · $219 a night · $657 total');
 
-    await hotel.getByRole('button', { name: 'Edit what you spent' }).click();
+    await hotel.getByRole('button', { name: 'Edit what you spent at E2E Spend Hotel' }).click();
     await form.getByRole('button', { name: 'Points' }).click();
     await form.getByRole('button', { name: 'Total' }).click();
     await form.getByLabel('Points total').fill('60000');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { staySpendError, staySpendSummary } from '@/lib/bookmarks';
+import { staySpendError, staySpendFieldErrors, staySpendSummary } from '@/lib/bookmarks';
 
 describe('what a traveller spent on a stay', () => {
   it('works out the total from a cash price per night', () => {
@@ -25,5 +25,12 @@ describe('what a traveller spent on a stay', () => {
     expect(staySpendError({ nights: 2, amount: NaN })).toMatch(/number/);
     expect(staySpendError({ nights: 2, amount: 0 })).toMatch(/number/);
     expect(staySpendError({ nights: 2, paidWith: 'cash', basis: 'total', amount: 400 })).toBeNull();
+  });
+
+  it('marks the nights and the amount separately when either is missing', () => {
+    expect(staySpendFieldErrors({ nights: 0, paidWith: 'cash', basis: 'total', amount: NaN })).toEqual({
+      nights: 'Enter a whole number of nights', amount: 'Enter what you spent',
+    });
+    expect(staySpendFieldErrors({ nights: 2, paidWith: 'cash', basis: 'total', amount: 300 })).toEqual({});
   });
 });

@@ -69,6 +69,50 @@ export function manualFlightError(input: ManualFlightInput): string | null {
   return null;
 }
 
+/** Field key in the form: "outbound.airline", "inbound.departTime", "price". */
+export type ManualFieldKey = `outbound.${keyof ManualLeg}` | `inbound.${keyof Omit<ManualLeg, 'from' | 'to'>}` | 'price';
+
+/** Required fields. Flight number and price are optional. */
+export const REQUIRED_LEG_FIELDS = ['airline', 'from', 'to', 'departDate', 'departTime', 'arriveDate', 'arriveTime'] as const;
+
+/**
+ * Every problem in the form, keyed by field, so the form can mark each one in place.
+ * Empty object when the flight can be saved.
+ */
+export function manualFlightFieldErrors(input: ManualFlightInput): Partial<Record<ManualFieldKey, string>> {
+  const errors: Partial<Record<ManualFieldKey, string>> = {};
+  const checkLeg = (prefix: 'outbound' | 'inbound', leg: Partial<ManualLeg>, needsAirports: boolean) => {
+    const set = (k: keyof ManualLeg, msg: string) => { errors[`${prefix}.${k}` as ManualFieldKey] = msg; };
+    if (!leg.airline?.trim()) set('airline', 'Required');
+    if (needsAirports) {
+      const from = (leg.from ?? '').trim().toUpperCase();
+      const to = (leg.to ?? '').trim().toUpperCase();
+      if (!from) set('from', 'Required'); else if (!AIRPORT.test(from)) set('from', 'Use a 3-letter code');
+      if (!to) set('to', 'Required'); else if (!AIRPORT.test(to)) set('to', 'Use a 3-letter code');
+    }
+    if (!DATE.test(leg.departDate ?? '')) set('departDate', 'Required');
+    if (!TIME.test(leg.departTime ?? '')) set('departTime', 'Required');
+    if (!DATE.test(leg.arriveDate ?? '')) set('arriveDate', 'Required');
+    if (!TIME.test(leg.arriveTime ?? '')) set('arriveTime', 'Required');
+    const complete = DATE.test(leg.departDate ?? '') && TIME.test(leg.departTime ?? '')
+      && DATE.test(leg.arriveDate ?? '') && TIME.test(leg.arriveTime ?? '');
+    if (complete && `${leg.arriveDate}T${leg.arriveTime}` < `${leg.departDate}T${leg.departTime}`) {
+      set('arriveDate', 'Arrives before it departs');
+    }
+  };
+  checkLeg('outbound', input.outbound, true);
+  if (input.inbound) {
+    checkLeg('inbound', input.inbound, false);
+    const o = input.outbound; const b = input.inbound;
+    if (!errors['outbound.arriveDate'] && !errors['outbound.arriveTime'] && !errors['inbound.departDate'] && !errors['inbound.departTime']
+      && `${b.departDate}T${b.departTime}` < `${o.arriveDate}T${o.arriveTime}`) {
+      errors['inbound.departDate'] = 'Leaves before the outbound lands';
+    }
+  }
+  if (input.pricePaid !== undefined && (!Number.isFinite(input.pricePaid) || input.pricePaid < 0)) errors.price = 'Enter a number';
+  return errors;
+}
+
 function slice(leg: Omit<ManualLeg, 'from' | 'to'>, from: string, to: string, cabin: ManualCabin) {
   const { iata, number } = splitFlightNumber(leg.flightNumber);
   const carrier = { name: leg.airline.trim(), iata_code: iata };

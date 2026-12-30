@@ -57,6 +57,14 @@ export function staySpendError(spend: Partial<StaySpend>): string | null {
   return null;
 }
 
+/** Each problem keyed by field, so the form can mark it in place. Empty when the spend can be saved. */
+export function staySpendFieldErrors(spend: Partial<StaySpend>): Partial<Record<'nights' | 'amount', string>> {
+  const errors: Partial<Record<'nights' | 'amount', string>> = {};
+  if (!spend.nights || !Number.isInteger(spend.nights) || spend.nights < 1) errors.nights = 'Enter a whole number of nights';
+  if (spend.amount === undefined || !Number.isFinite(spend.amount) || spend.amount <= 0) errors.amount = 'Enter what you spent';
+  return errors;
+}
+
 /** The nights a booked hotel covers — "YYYY-MM-DD", check_out ≥ check_in. */
 export interface HotelBooking {
   check_in: string;
