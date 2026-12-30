@@ -86,4 +86,10 @@ describe('flights added by hand', () => {
     expect(cabinLabel('premium_economy')).toBe('Premium economy');
     expect(cabinLabel(undefined)).toBeNull();
   });
+
+  it('uses the picked airline code when the flight number has none', () => {
+    const offer = buildManualOffer({ outbound: { ...leg, flightNumber: '1532', airlineIata: 'UA' }, cabin: 'economy' }, 'manual:4');
+    expect(offer.owner).toEqual({ name: 'United', iata_code: 'UA' });
+    expect(offer.slices[0].segments[0].marketing_carrier.iata_code).toBe('UA');
+  });
 });

@@ -152,12 +152,16 @@ test.describe.serial('Trip planner detail page', () => {
     // Saving with missing fields highlights each one in place; the optional ones stay unmarked.
     await form.getByRole('button', { name: 'Save flight' }).click();
     await expect(form.getByRole('alert')).toContainText(/fix the 5 highlighted fields/i);
-    await expect(form.getByLabel('Airline')).toHaveAttribute('aria-invalid', 'true');
-    await expect(form.getByLabel('Airline')).toBeFocused();
+    const airline = form.getByRole('combobox', { name: 'Airline', exact: true });
+    await expect(airline).toHaveAttribute('aria-invalid', 'true');
+    await expect(airline).toBeFocused();
     await expect(form.getByLabel('Flight number')).not.toHaveAttribute('aria-invalid', 'true');
     await expect(form.getByTestId('field-error')).toHaveCount(5);
 
-    await form.getByLabel('Airline').fill('E2E Air');
+    // Airline is a dropdown of the transfer partners' airlines, with Other for anything else.
+    await expect(airline.getByRole('option', { name: 'United Airlines' })).toHaveCount(1);
+    await airline.selectOption('other');
+    await form.getByLabel('Airline name').fill('E2E Air');
     await form.getByLabel('Flight number').fill('UA 1532');
     // From uses the airport lookup: type a city, pick the airport.
     await form.getByLabel('From').fill('philadelphia');

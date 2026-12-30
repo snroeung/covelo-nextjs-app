@@ -8,6 +8,8 @@ export type ManualCabin = 'economy' | 'premium_economy' | 'business' | 'first';
 
 export interface ManualLeg {
   airline: string;
+  /** Set when the airline was picked from the dropdown; used when the flight number has no carrier code. */
+  airlineIata?: string;
   /** "UA 1532" or "1532" */
   flightNumber: string;
   /** 3-letter airport code */
@@ -115,7 +117,7 @@ export function manualFlightFieldErrors(input: ManualFlightInput): Partial<Recor
 
 function slice(leg: Omit<ManualLeg, 'from' | 'to'>, from: string, to: string, cabin: ManualCabin) {
   const { iata, number } = splitFlightNumber(leg.flightNumber);
-  const carrier = { name: leg.airline.trim(), iata_code: iata };
+  const carrier = { name: leg.airline.trim(), iata_code: iata ?? leg.airlineIata ?? null };
   return {
     origin: { iata_code: from },
     destination: { iata_code: to },
@@ -138,7 +140,7 @@ function slice(leg: Omit<ManualLeg, 'from' | 'to'>, from: string, to: string, ca
 export function buildManualOffer(input: ManualFlightInput, id: string) {
   const from = input.outbound.from.trim().toUpperCase();
   const to = input.outbound.to.trim().toUpperCase();
-  const { iata } = splitFlightNumber(input.outbound.flightNumber);
+  const iata = splitFlightNumber(input.outbound.flightNumber).iata ?? input.outbound.airlineIata ?? null;
   return {
     source: 'manual' as const,
     id,

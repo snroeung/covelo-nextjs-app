@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { btn } from '@/components/ui/button';
 import { FIELD } from '@/components/ui/field';
 import { AirportField } from '@/components/trips/AirportField';
+import { partnerAirlines } from '@/lib/flights/airlines';
 import {
   buildManualOffer, manualFlightFieldErrors, type ManualCabin, type ManualFieldKey, type ManualFlightInput, type ManualLeg,
 } from '@/lib/flights/manualOffer';
@@ -13,6 +14,10 @@ const SECTION = 'font-mono text-[10px] font-bold tracking-[0.12em] text-gph-mute
 /** A field with a problem: red border and ring, so it stands out among the others. */
 const INVALID = '!border-red-600 ring-2 ring-red-600/15';
 const ERROR_TEXT = 'text-[11px] font-medium text-red-700';
+
+/** The transfer partners' airlines, A to Z, then "Other airline" for anything else. */
+const AIRLINES = partnerAirlines();
+const OTHER = 'other';
 
 function RequiredMark() {
   return <span aria-hidden className="text-red-700"> *</span>;
@@ -64,6 +69,50 @@ export function ManualFlightForm({
     const offer = buildManualOffer(input, `manual:${crypto.randomUUID()}`);
     onSave(offer, `${out.airline.trim()} · ${out.from.toUpperCase()} → ${out.to.toUpperCase()}`);
   }
+
+  // Which legs chose "Other airline" and type the name instead.
+  const [otherAirline, setOtherAirline] = useState<{ outbound: boolean; inbound: boolean }>({ outbound: false, inbound: false });
+
+  const airlineSelect = (prefix: 'outbound' | 'inbound', leg: LegDraft, set: (l: LegDraft) => void, ariaLabel?: string) => {
+    const name = `${prefix}.airline` as ManualFieldKey;
+    const err = errors[name];
+    const other = otherAirline[prefix];
+    const errId = `${prefix}-airline-error`;
+    const choose = (value: string) => {
+      setOtherAirline((o) => ({ ...o, [prefix]: value === OTHER }));
+      const picked = AIRLINES.find((a) => a.iata === value);
+      set({ ...leg, airline: picked?.name ?? '', airlineIata: picked?.iata });
+      // A round trip usually comes back on the same airline: fill the return in if it's still empty.
+      if (prefix === 'outbound' && picked && !back.airline) {
+        setBack({ ...back, airline: picked.name, airlineIata: picked.iata });
+      }
+    };
+    return (
+      <>
+        <label className={LABEL}>
+          <span>Airline<RequiredMark /></span>
+          <select
+            name={name}
+            aria-label={ariaLabel}
+            aria-required
+            aria-invalid={err && !other ? true : undefined}
+            aria-describedby={err && !other ? errId : undefined}
+            value={leg.airlineIata ?? (other ? OTHER : '')}
+            onChange={(e) => choose(e.target.value)}
+            className={`${FIELD} min-h-11 ${err && !other ? INVALID : ''}`}
+          >
+            <option value="">Choose an airline</option>
+            {AIRLINES.map((a) => <option key={a.iata} value={a.iata}>{a.name}</option>)}
+            <option value={OTHER}>Other airline</option>
+          </select>
+          {err && !other && <span id={errId} data-testid="field-error" className={ERROR_TEXT}>{err}</span>}
+        </label>
+        {other && field(prefix, leg, set, 'airline', 'Airline name', {
+          placeholder: 'Spirit', autoComplete: 'off', ...(ariaLabel ? { 'aria-label': `${ariaLabel} name` } : {}),
+        })}
+      </>
+    );
+  };
 
   const field = (
     prefix: 'outbound' | 'inbound', leg: LegDraft, set: (l: LegDraft) => void, key: keyof LegDraft, label: string,
@@ -124,7 +173,7 @@ export function ManualFlightForm({
 
       <p className={SECTION}>OUTBOUND</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {field('outbound', out, setOut, 'airline', 'Airline', { placeholder: 'United', autoComplete: 'off' })}
+        {airlineSelect('outbound', out, setOut)}
         {field('outbound', out, setOut, 'flightNumber', 'Flight number', { placeholder: 'UA 1532', autoComplete: 'off', required: false })}
         <AirportField
           label="From"
@@ -152,7 +201,7 @@ export function ManualFlightForm({
         <>
           <p className={SECTION}>RETURN</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {field('inbound', back, setBack, 'airline', 'Airline', { placeholder: 'United', autoComplete: 'off', 'aria-label': 'Return airline' })}
+            {airlineSelect('inbound', back, setBack, 'Return airline')}
             {field('inbound', back, setBack, 'flightNumber', 'Flight number', { placeholder: 'UA 1871', autoComplete: 'off', 'aria-label': 'Return flight number', required: false })}
             {field('inbound', back, setBack, 'departDate', 'Departs', { type: 'date', 'aria-label': 'Return departure date' })}
             {field('inbound', back, setBack, 'departTime', 'Time', { type: 'time', 'aria-label': 'Return departure time' })}
