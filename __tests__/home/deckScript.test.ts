@@ -73,8 +73,15 @@ describe('ptsForCpp (bonus-math count-up endpoints)', () => {
 });
 
 describe('chapters / steps data', () => {
-  it('has the expected shape: 3 chapters, 6 / 4 / 1 steps', () => {
-    expect(CHAPTERS.map((c) => c.steps.length)).toEqual([6, 4, 1]);
+  // Price search is off (ui:search), so the search walkthrough chapter is left out.
+  it('has the expected shape: board and trip planner chapters, 4 / 1 steps', () => {
+    expect(CHAPTERS.map((c) => c.steps.length)).toEqual([4, 1]);
+  });
+
+  it('leaves out the search walkthrough while price search is off', () => {
+    expect(CHAPTERS.map((c) => c.name)).not.toContain('Search & compare');
+    const ids = CHAPTERS.flatMap((c) => c.steps.map((s) => s.id));
+    expect(ids.some((id) => id.startsWith('s'))).toBe(false);
   });
 
   it('every step id has a mobile home region', () => {
@@ -83,9 +90,9 @@ describe('chapters / steps data', () => {
   });
 
   it('stepRef resolves chapter/step indices to the right id', () => {
-    expect(stepRef(0, 0)).toBe('s1');
-    expect(stepRef(1, 0)).toBe('b1');
-    expect(stepRef(2, 0)).toBe('t1');
+    expect(stepRef(0, 0)).toBe('b1');
+    expect(stepRef(0, 3)).toBe('b4');
+    expect(stepRef(1, 0)).toBe('t1');
   });
 
   it('durations are positive', () => {

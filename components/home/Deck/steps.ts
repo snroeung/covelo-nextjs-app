@@ -5,6 +5,8 @@
 // they drive the hook's actions — mirrors the design canvas's chapters()/script()
 // split. Everything here is SAMPLE DATA.
 
+import { isEnabled } from '@/lib/feature-flags';
+
 export type StepId =
   | 's1' | 's2' | 's3' | 's4' | 's5' | 's6'
   | 'b1' | 'b2' | 'b3' | 'b4'
@@ -25,7 +27,7 @@ export interface Chapter {
   steps: Step[];
 }
 
-export const CHAPTERS: Chapter[] = [
+const ALL_CHAPTERS: Chapter[] = [
   {
     name: 'Search & compare',
     short: 'Search & compare',
@@ -56,6 +58,11 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
 ];
+
+/** The search walkthrough only plays while price search is on (`ui:search`); otherwise the deck opens on the board. */
+export const CHAPTERS: Chapter[] = ALL_CHAPTERS.filter(
+  (c) => c.name !== 'Search & compare' || isEnabled('ui:search'),
+);
 
 // Camera: a region [x, y, w, h] of the 1100×600 content screen. Desktop opens
 // every step at full view; mobile opens framed on a per-step home region.

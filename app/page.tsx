@@ -11,14 +11,15 @@ import { Features } from '@/components/home/Features';
 import { Roadmap } from '@/components/home/Roadmap';
 import { AccountCta } from '@/components/home/AccountCta';
 import { signedInHome } from '@/lib/landing';
+import { isEnabled } from '@/lib/feature-flags';
 
 const INTRO_KEY = 'covelo_intro_seen';
 
-// pending: auth unknown · redirect: signed in, bouncing to /search ·
+// pending: auth unknown · redirect: signed in, bouncing to signedInHome() ·
 // intro: showing the intro overlay · done: intro gone, marketing page live.
 type Phase = 'pending' | 'redirect' | 'intro' | 'done';
 
-// Marketing home. Signed-out only — an authenticated visit redirects to /search.
+// Marketing home. Signed-out only — an authenticated visit redirects to signedInHome().
 // The intro overlay shows once per session; after it is dismissed the NavBar
 // slides in, the deck starts, and the document gains vertical scroll-snap.
 export default function HomePage() {
@@ -90,7 +91,9 @@ export default function HomePage() {
       </div>
 
       <main id="top">
-        <h1 className="sr-only">Covelo — compare flights and hotels in cash and points across every travel portal</h1>
+        <h1 className="sr-only">{isEnabled('ui:search')
+          ? 'Covelo — compare flights and hotels in cash and points across every travel portal'
+          : 'Covelo — travel deals, transfer bonuses and tips from travelers who use points'}</h1>
         <Deck active={done} />
         <Features />
         <Roadmap />
