@@ -12,6 +12,7 @@ import { CompareModal } from '@/components/booking/CompareModal';
 import { useRankedViews } from '@/hooks/useRankedViews';
 import { flightQuoteDates, flightSubjectKey } from '@/lib/reports/subject';
 import type { OptionRowView } from '@/lib/points/rowView';
+import { isManualFlight } from '@/lib/flights/manualOffer';
 import { buildRouteViews, getAirlineColor, getOfferFlightInfo, getOfferTripDates, totalTripDuration, type RouteView } from '@/lib/flights/itinerary';
 
 // ---------------------------------------------------------------------------
@@ -197,7 +198,9 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
   const [compareOpen, setCompareOpen] = useState(false);
 
   const isRoundTrip = offer.slices.length > 1;
-  const totalAmount = parseFloat(offer.total_amount);
+  // A flight typed in by hand has no portal pricing; its price, if any, is what the traveller paid.
+  const manual = isManualFlight(offer);
+  const totalAmount = parseFloat(offer.total_amount ?? '0') || 0;
 
   const firstSlice = offer.slices[0];
   const firstSeg = firstSlice.segments[0];
@@ -220,7 +223,10 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
   const routes = buildRouteViews(offer);
   const tripWord = isRoundTrip ? 'Round trip' : 'One way';
   const scopeAdj = isRoundTrip ? 'round-trip' : 'one-way';
-  const tripMeta = `FROM ${totalAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}`;
+  const priceLabel = totalAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const tripMeta = manual
+    ? (totalAmount > 0 ? `YOU PAID ${priceLabel}` : `${tripWord} · added by you`)
+    : `FROM ${priceLabel}`;
   const tripMetaCls = isDark ? 'text-gph-dark-muted' : 'text-gray-600';
 
   const collection = offer.collection as { collection_name: string; issuer: string; perk_summary: string; source_url: string | null; limited_time_offer?: boolean } | undefined;
@@ -292,8 +298,8 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
         ))}
       </div>
 
-      {/* 4. FROM cash + best value + Compare */}
-      <BestValueStrip
+      {/* 4. FROM cash + best value + Compare (none for a flight typed in by hand) */}
+      {!manual && <BestValueStrip
         totalAmount={totalAmount}
         best={best}
         hasPoints={!!ptsResult}
@@ -303,7 +309,7 @@ export function FlightCard({ offer, repricing = false }: { offer: any; repricing
         textMuted={textMuted}
         dividerCls={dividerCls}
         repricing={repricing}
-      />
+      />}
 
       {compareOpen && ptsResult && (
         <CompareModal

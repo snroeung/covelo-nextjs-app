@@ -18,6 +18,8 @@ import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeo
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
+import { ManualFlightForm } from '@/components/trips/ManualFlightForm';
+import { isManualFlight } from '@/lib/flights/manualOffer';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
 import { useQuery } from '@tanstack/react-query';
@@ -280,6 +282,9 @@ export default function TripDetailPage() {
     setAddToDay(date);
     setMapExpanded(true);
   }
+
+  // Flights section → the traveller types a flight in by hand.
+  const [addingFlight, setAddingFlight] = useState(false);
 
   // Lodging section → the map's Places panel filtered to hotels.
   function openHotelsOnMap() {
@@ -1632,7 +1637,20 @@ export default function TripDetailPage() {
           isDark={isDark}
           label={`Flights · ${flights.length} saved · ${bookedFlightCount} booked`}
           title="Flights you've saved"
-          right={flightSearchEnabled ? (
+          right={!flightSearchEnabled ? (
+            addingFlight ? undefined : (
+              <button
+                type="button"
+                onClick={() => setAddingFlight(true)}
+                data-testid="add-flight"
+                className={`min-h-11 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+                  isDark ? 'border-gph-dark-line text-gph-dark-ink hover:bg-gph-dark-linesoft' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                + Add flight
+              </button>
+            )
+          ) : (
             <Link
               href={`/?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
               className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
@@ -1641,10 +1659,21 @@ export default function TripDetailPage() {
             >
               + Search more
             </Link>
-          ) : undefined}
+          )}
         />
-        <div className={`px-6 pb-10 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
-          {flights.length === 0 ? (
+        <div className={`px-6 pb-10 flex flex-col gap-3 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
+          {addingFlight && (
+            <ManualFlightForm
+              startDate={trip.start_date}
+              endDate={trip.end_date}
+              onCancel={() => setAddingFlight(false)}
+              onSave={(offer, title) => {
+                addBookmark({ type: 'flight', title, data: offer, item_id: offer.id });
+                setAddingFlight(false);
+              }}
+            />
+          )}
+          {flights.length === 0 ? (addingFlight ? null : (
             <div className={`rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-14 gap-3 ${isDark ? 'border-gph-dark-line' : 'border-gray-200'}`}>
               <svg className="w-8 h-8 opacity-20" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
@@ -1661,13 +1690,22 @@ export default function TripDetailPage() {
                   </Link>
                 </>
               ) : (
-                <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Flights you save will show here</p>
+                <>
+                <p className={`text-xs text-center max-w-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Add the flights you booked or are thinking about, with what you paid</p>
+                <button
+                  type="button"
+                  onClick={() => setAddingFlight(true)}
+                  className="min-h-11 px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+                >
+                  Add a flight →
+                </button>
+              </>
               )}
             </div>
-          ) : (
+          )) : (
             <div className="flex flex-col gap-3">
               {flights.map((bm) => (
-                <div key={bm.id} className={`rounded-xl border overflow-hidden transition-colors ${
+                <div key={bm.id} data-testid="saved-flight" className={`rounded-xl border overflow-hidden transition-colors ${
                   bookedFlights.has(bm.id)
                     ? isDark ? 'border-cv-blue-600 bg-cv-blue-950/30' : 'border-cv-blue-600 bg-cv-blue-50'
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
@@ -1678,11 +1716,12 @@ export default function TripDetailPage() {
                   <div className={`flex items-center justify-between px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex items-center gap-2">
                       <BookedToggle booked={bookedFlights.has(bm.id)} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
-                      <span className={`text-[10px] font-mono font-semibold ${muted}`}>Pts compare coming soon</span>
+                      {!isManualFlight(bm.data) && <span className={`text-[10px] font-mono font-semibold ${muted}`}>Pts compare coming soon</span>}
                     </div>
                     <button
-                      onClick={() => {}}
-                      className={`text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-400 hover:text-red-500'}`}
+                      type="button"
+                      onClick={() => removeBookmark(bm.id)}
+                      className={`min-h-11 text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-600 hover:text-red-600'}`}
                     >
                       Remove
                     </button>

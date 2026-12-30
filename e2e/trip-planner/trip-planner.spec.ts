@@ -140,6 +140,43 @@ test.describe.serial('Trip planner detail page', () => {
     });
   });
 
+  test('a flight typed in by hand is saved under Flights you\'ve saved', async ({ page }) => {
+    test.skip(!tripUrl, 'Trip was not created');
+    await page.goto(tripUrl!);
+
+    await page.getByTestId('add-flight').click();
+    const form = page.getByTestId('manual-flight-form');
+    await expect(form).toBeVisible();
+    await form.getByRole('button', { name: 'One way' }).click();
+
+    // Saving with missing fields explains what's missing.
+    await form.getByRole('button', { name: 'Save flight' }).click();
+    await expect(form.getByRole('alert')).toContainText(/airline/i);
+
+    await form.getByLabel('Airline').fill('E2E Air');
+    await form.getByLabel('Flight number').fill('UA 1532');
+    await form.getByLabel('From').fill('phl');
+    await form.getByLabel('To').fill('SFO');
+    await form.getByLabel('Departs').fill('2027-03-04');
+    await form.getByLabel('Outbound departure time').fill('08:05');
+    await form.getByLabel('Arrives').fill('2027-03-04');
+    await form.getByLabel('Outbound arrival time').fill('11:32');
+    await form.getByLabel('Price you paid (optional)').fill('312');
+
+    const axe = await new AxeBuilder({ page }).include('[data-testid="manual-flight-form"]').analyze();
+    expect(axe.violations).toEqual([]);
+
+    await form.getByRole('button', { name: 'Save flight' }).click();
+    await expect(form).toBeHidden();
+    const saved = page.getByTestId('saved-flight').filter({ hasText: 'E2E Air' });
+    await expect(saved).toBeVisible();
+    await expect(saved).toContainText('PHL');
+    await expect(saved).toContainText(/you paid \$312/i);
+
+    await saved.getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByTestId('saved-flight').filter({ hasText: 'E2E Air' })).toHaveCount(0);
+  });
+
   test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {
     test.skip(!tripUrl, 'Trip was not created');
     await page.goto(tripUrl!);
