@@ -61,7 +61,7 @@ export function useBookmarks(trip_id: string) {
   );
 
   const update = useCallback(
-    (id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend' | 'data'>>) => { _update(id, patch); },
+    (id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend' | 'data' | 'booked'>>) => { _update(id, patch); },
     [],
   );
 

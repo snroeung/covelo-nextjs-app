@@ -10,7 +10,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
-import { useBookmarks } from '@/hooks/useBookmarks';
+import { useTripSaved } from '@/hooks/useTripSaved';
 import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId, staySpendParts } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
@@ -208,12 +208,14 @@ type SectionId = 'overview' | 'itinerary' | 'flights' | 'hotels' | 'budget' | 'n
 export default function TripDetailPage() {
   const { isDark } = useTheme();
   const params = useParams();
-  const { trips, updateTrip, addActivity, patchActivity, removeActivity,
+  const { trips, savedOnTrip, updateTrip, patchTrip, addActivity, patchActivity, removeActivity,
     scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
-  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
   const trip: Trip | undefined = trips.find((t) => t.id === tripId);
+  // Saved flights and stays: on the trip in Supabase when signed in, browser storage otherwise.
+  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } =
+    useTripSaved(tripId, trip, savedOnTrip, patchTrip);
 
   // Map expanded overlay
   const [mapExpanded, setMapExpanded] = useState(false);
@@ -348,10 +350,11 @@ export default function TripDetailPage() {
   });
   const routeGeometry: RouteGeometry | null = directionsQuery.data?.geometry ?? null;
 
-  // Booked flights: local state (persisting is a future enhancement).
-  const [bookedFlights, setBookedFlights] = useState<Set<string>>(new Set());
-  const toggleBookedFlight = (id: string) =>
-    setBookedFlights((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Booked flights save with the flight.
+  const toggleBookedFlight = (id: string) => {
+    const bm = flights.find((f) => f.id === id);
+    if (bm) updateBookmark(id, { booked: !bm.booked });
+  };
 
   // Booked hotels persist on the bookmark with their stay dates, defaulting to the
   // whole trip; the stay then shows on each itinerary day it covers.
@@ -722,7 +725,7 @@ export default function TripDetailPage() {
 
   const allItineraryActivities = days.flatMap((d) => (trip.itinerary_days ?? {})[d] ?? []);
   const totalStops = allItineraryActivities.length;
-  const bookedFlightCount = bookedFlights.size;
+  const bookedFlightCount = flights.filter((f) => f.booked).length;
   const bookedHotelCount = bookedHotelList.length;
 
   // Chip for section rail
@@ -1715,7 +1718,7 @@ export default function TripDetailPage() {
             <div className="flex flex-col gap-3">
               {flights.map((bm) => (
                 <div key={bm.id} data-testid="saved-flight" className={`rounded-xl border overflow-hidden transition-colors ${
-                  bookedFlights.has(bm.id)
+                  !!bm.booked
                     ? isDark ? 'border-cv-blue-600 bg-cv-blue-950/30' : 'border-cv-blue-600 bg-cv-blue-50'
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
@@ -1736,7 +1739,7 @@ export default function TripDetailPage() {
                   )}
                   <div className={`flex items-center justify-between px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex items-center gap-2">
-                      <BookedToggle booked={bookedFlights.has(bm.id)} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
+                      <BookedToggle booked={!!bm.booked} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
                       {!isManualFlight(bm.data) && <span className={`text-[10px] font-mono font-semibold ${muted}`}>Pts compare coming soon</span>}
                     </div>
                     <button

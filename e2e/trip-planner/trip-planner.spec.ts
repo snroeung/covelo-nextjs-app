@@ -134,10 +134,10 @@ test.describe.serial('Trip planner detail page', () => {
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations).toEqual([]);
 
-    await page.evaluate(() => {
-      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
-      localStorage.setItem('covelo_bookmarks', JSON.stringify(all.filter((b: { item_id: string }) => b.item_id !== 'place:e2e-lodging')));
-    });
+    // Saved stays live on the trip now: clean up the way a traveller would.
+    const savedHotel = page.getByTestId('saved-hotel').filter({ hasText: 'E2E Harbor Hotel' });
+    await savedHotel.getByRole('button', { name: 'Remove' }).click();
+    await expect(savedHotel).toHaveCount(0);
   });
 
   test('a flight typed in by hand is saved under Flights you\'ve saved', async ({ page }) => {
@@ -185,6 +185,11 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(saved).toContainText('PHL');
     await expect(saved).not.toContainText(/added by you/i);
     await expect(saved.getByTestId('flight-paid')).toContainText('$312');
+
+    // Booked saves with the flight, so it survives a reload.
+    await saved.getByRole('button', { name: 'Mark booked' }).click();
+    await page.reload();
+    await expect(saved.getByRole('button', { name: 'Booked' })).toBeVisible();
 
     // The price can be changed on the card.
     await saved.getByRole('button', { name: /^Edit price for/ }).click();
@@ -239,10 +244,12 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(hotel.getByTestId('hotel-paid')).toContainText('60,000 points');
     await expect(hotel.getByTestId('hotel-paid')).toContainText('20,000 a night · 3 nights · World of Hyatt');
 
-    await page.evaluate(() => {
-      const all = JSON.parse(localStorage.getItem('covelo_bookmarks') ?? '[]');
-      localStorage.setItem('covelo_bookmarks', JSON.stringify(all.filter((b: { id: string }) => b.id !== 'e2e-spend-hotel')));
-    });
+    // What was spent survives a reload: it saves with the trip.
+    await page.reload();
+    await expect(hotel.getByTestId('hotel-paid')).toContainText('60,000 points');
+
+    await hotel.getByRole('button', { name: 'Remove' }).click();
+    await expect(hotel).toHaveCount(0);
   });
 
   test('the day-route selector lists an Off control and a pill per trip day', async ({ page }) => {

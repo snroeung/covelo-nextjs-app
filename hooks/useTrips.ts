@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   createTrip, deleteTrip, loadTrips, updateTrip as localUpdate,
-  loadTripsFromDb, upsertTripToDb, deleteTripFromDb, migrateLocalTripsToDb,
+  loadTripsFromDb, upsertTripToDb, deleteTripFromDb, migrateLocalTripsToDb, tripsHaveSavedColumns,
   scheduleFromPool, type Trip, type Activity, type TripPin,
 } from '@/lib/trips';
 
@@ -14,6 +14,9 @@ export function useTrips() {
   const { user }  = useAuth();
   const [trips, setTrips]       = useState<Trip[]>([]);
   const [syncing, setSyncing]   = useState(false);
+  // Whether saved flights and stays can live on the trip. Signed out they always can (the
+  // trip is in browser storage); signed in, only once the database has migration 039.
+  const [savedOnTrip, setSavedOnTrip] = useState(false);
   const dbRef = useRef<DbClient | null>(null);
 
   // ── Bootstrap: load trips from the right source when auth state settles ─────
@@ -29,6 +32,10 @@ export function useTrips() {
 
         setSyncing(true);
 
+        const hasSavedColumns = await tripsHaveSavedColumns(db);
+        if (cancelled) return;
+        setSavedOnTrip(hasSavedColumns);
+
         // Migrate any pre-auth localStorage trips first, then load from DB
         await migrateLocalTripsToDb(db, user.id);
         if (cancelled) return;
@@ -39,12 +46,15 @@ export function useTrips() {
       } else {
         // Not signed in — fall back to localStorage
         dbRef.current = null;
+        setSavedOnTrip(true);
         setTrips(
           loadTrips().map((t) => ({
             ...t,
             activities:     t.activities     ?? [],
             pins:           t.pins           ?? [],
             itinerary_days: t.itinerary_days ?? {},
+            saved_flights:  t.saved_flights  ?? [],
+            saved_stays:    t.saved_stays    ?? [],
           }))
         );
       }
@@ -73,6 +83,8 @@ export function useTrips() {
         activities:     [],
         pins:           [],
         itinerary_days: {},
+        saved_flights:  [],
+        saved_stays:    [],
         id:             crypto.randomUUID(),
         user_id:        user.id,
         created_at:     new Date().toISOString(),
@@ -102,6 +114,17 @@ export function useTrips() {
       const updated = next.find((t) => t.id === id);
       if (updated) persist(updated);
       return next;
+    });
+  }, []);
+
+  /** Changes a trip from its current state, so back-to-back changes don't overwrite each other. */
+  const patchTrip = useCallback((id: string, change: (trip: Trip) => Partial<Omit<Trip, 'id' | 'user_id' | 'created_at'>>) => {
+    setTrips((prev) => {
+      const current = prev.find((t) => t.id === id);
+      if (!current) return prev;
+      const updated = { ...current, ...change(current) };
+      persist(updated);
+      return prev.map((t) => (t.id === id ? updated : t));
     });
   }, []);
 
@@ -280,8 +303,8 @@ export function useTrips() {
   }, []);
 
   return {
-    trips, syncing,
-    addTrip, removeTrip, updateTrip,
+    trips, syncing, savedOnTrip,
+    addTrip, removeTrip, updateTrip, patchTrip,
     addPin, updatePin,
     addActivity, patchActivity, removeActivity,
     assignActivityToDay, scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,

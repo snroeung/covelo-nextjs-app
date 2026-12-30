@@ -1,3 +1,5 @@
+import { restoreBookmarks, type SavedItem } from '@/lib/bookmarks';
+
 // ─── Data model ────────────────────────────────────────────────────────────────
 // Matches the canonical schema:
 //   Trip       { id, title, destination, start_date, end_date, user_id }
@@ -76,6 +78,10 @@ export interface Trip {
   activities: Activity[];
   pins: TripPin[];
   itinerary_days?: Record<string, Activity[]>; // "YYYY-MM-DD" → activities assigned to that day
+  /** Flights saved to the trip (trips.saved_flights). */
+  saved_flights?: SavedItem[];
+  /** Stays saved to the trip (trips.saved_stays). */
+  saved_stays?: SavedItem[];
   user_id: string;
   created_at: string;  // ISO timestamp
 }
@@ -190,11 +196,45 @@ export async function loadTripsFromDb(db: DbClient, userId: string): Promise<Tri
   return (data ?? []).map(normalizeDbTrip);
 }
 
+// saved_flights / saved_stays arrive with migration 039. Until a database has them, trips
+// still save: the write drops those two fields and retries, and the page keeps saved
+// flights and stays in the browser instead.
+const SAVED_COLUMNS = ['saved_flights', 'saved_stays'] as const;
+let savedColumnsMissing = false;
+
+/** Test hook: forget what the last write learned about the saved columns. */
+export function resetSavedColumnsState(): void { savedColumnsMissing = false; }
+
+function withoutSavedColumns<T extends Record<string, unknown>>(row: T): T {
+  const copy = { ...row };
+  for (const c of SAVED_COLUMNS) delete copy[c];
+  return copy;
+}
+
+/** PostgREST's "column not in the schema cache" (PGRST204) or Postgres's undefined column (42703). */
+function isMissingSavedColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === 'PGRST204' || error.code === '42703') && /saved_(flights|stays)/.test(error.message ?? '');
+}
+
+async function upsertTripRows(db: DbClient, rows: Record<string, unknown>[]) {
+  const send = savedColumnsMissing ? rows.map(withoutSavedColumns) : rows;
+  let { error } = await db.from('trips').upsert(send, { onConflict: 'id' });
+  if (error && !savedColumnsMissing && isMissingSavedColumn(error)) {
+    savedColumnsMissing = true;
+    ({ error } = await db.from('trips').upsert(rows.map(withoutSavedColumns), { onConflict: 'id' }));
+  }
+  return error;
+}
+
+/** Whether this database has trips.saved_flights and trips.saved_stays yet. */
+export async function tripsHaveSavedColumns(db: DbClient): Promise<boolean> {
+  const { error } = await db.from('trips').select('id, saved_flights, saved_stays').limit(1);
+  savedColumnsMissing = !!error;
+  return !error;
+}
+
 export async function upsertTripToDb(db: DbClient, trip: Trip): Promise<void> {
-  await db.from('trips').upsert(
-    { ...trip, updated_at: new Date().toISOString() },
-    { onConflict: 'id' }
-  );
+  await upsertTripRows(db, [{ ...trip, updated_at: new Date().toISOString() }]);
 }
 
 export async function deleteTripFromDb(db: DbClient, id: string): Promise<void> {
@@ -207,7 +247,14 @@ export async function migrateLocalTripsToDb(db: DbClient, authUserId: string): P
   const local = loadTrips();
   if (!local.length) return 0;
   const toMigrate = local.map((t) => ({ ...t, user_id: authUserId, updated_at: new Date().toISOString() }));
-  const { error } = await db.from('trips').upsert(toMigrate, { onConflict: 'id' });
+  const error = await upsertTripRows(db, toMigrate);
+  if (!error && savedColumnsMissing) {
+    // The database can't hold saved flights and stays yet: keep them in the browser.
+    restoreBookmarks(local.flatMap((t) => [
+      ...(t.saved_flights ?? []).map((i) => ({ ...i, trip_id: t.id, type: 'flight' as const })),
+      ...(t.saved_stays ?? []).map((i) => ({ ...i, trip_id: t.id, type: 'hotel' as const })),
+    ]));
+  }
   if (!error) {
     // Clear local storage so we don't migrate again next session
     saveTrips([]);
@@ -225,5 +272,8 @@ function normalizeDbTrip(row: Record<string, unknown>): Trip {
     itinerary_days: row.itinerary_days && typeof row.itinerary_days === 'object' && !Array.isArray(row.itinerary_days)
       ? (row.itinerary_days as Record<string, Activity[]>)
       : {},
+    // Left undefined when the row has no such column (the database predates migration 039).
+    saved_flights:  Array.isArray(row.saved_flights)  ? (row.saved_flights as SavedItem[])                   : undefined,
+    saved_stays:    Array.isArray(row.saved_stays)    ? (row.saved_stays as SavedItem[])                     : undefined,
   };
 }

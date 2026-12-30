@@ -15,7 +15,15 @@ export interface Bookmark {
   data: any;           // raw offer / searchResult for future use
   booking?: HotelBooking; // set when the user marks a hotel booked
   spend?: StaySpend;      // what the traveller says a stay cost them
+  booked?: boolean;       // a flight the traveller marked booked (stays use `booking`)
 }
+
+/**
+ * A saved flight or stay as it's stored on the trip itself (trips.saved_flights /
+ * trips.saved_stays in Supabase): a Bookmark without trip_id and type, which the
+ * trip and the column already say.
+ */
+export type SavedItem = Omit<Bookmark, 'trip_id' | 'type'>;
 
 /** What a traveller spent on a stay, as they entered it. */
 export interface StaySpend {
@@ -134,7 +142,7 @@ export function removeBookmark(id: string): void {
   persist(load().filter((b) => b.id !== id));
 }
 
-export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend' | 'data'>>): void {
+export function updateBookmark(id: string, patch: Partial<Pick<Bookmark, 'booking' | 'spend' | 'data' | 'booked'>>): void {
   const booking = patch.booking;
   // Keep the check_out ≥ check_in invariant: an inverted range would hide the stay from every day.
   const safe = booking && booking.check_out < booking.check_in
@@ -187,6 +195,20 @@ export function hotelBookmarkFromPlace(place: PlaceHotel, checkIn: string, check
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function isPlaceHotel(data: any): boolean {
   return data?.source === 'places';
+}
+
+/** Puts bookmarks back in browser storage (by id), e.g. when a database can't hold them yet. */
+export function restoreBookmarks(items: Bookmark[]): void {
+  if (!items.length) return;
+  const ids = new Set(items.map((b) => b.id));
+  persist([...load().filter((b) => !ids.has(b.id)), ...items]);
+}
+
+/** Drops a trip's browser-stored bookmarks, once they've moved onto the trip itself. */
+export function clearBookmarksForTrip(trip_id: string): void {
+  const all = load();
+  if (!all.some((b) => b.trip_id === trip_id)) return;
+  persist(all.filter((b) => b.trip_id !== trip_id));
 }
 
 export function getBookmarksForTrip(trip_id: string): Bookmark[] {
