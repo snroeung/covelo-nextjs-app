@@ -116,7 +116,7 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
         // Tapping plain text keeps focus in here, so Escape and Tab still work
         tabIndex={-1}
         aria-labelledby="card-sheet-title"
-        className="absolute inset-x-0 bottom-0 top-[70px] transition-transform duration-300 ease-out outline-none motion-reduce:transition-none"
+        className={`absolute inset-x-0 bottom-0 top-[70px] transition-transform duration-300 ease-out outline-none motion-reduce:transition-none ${closing ? 'pointer-events-none' : ''}`}
       >
         {/* Its own layer: it fades while the card, which never does, flies over it */}
         <div aria-hidden="true" className="cv-card-fade absolute inset-0 rounded-t-[20px] bg-gph-card" />
