@@ -91,6 +91,8 @@ test.describe.serial('Trip planner detail page', () => {
     await expect(pinCard).toBeVisible({ timeout: 10_000 });
     await pinCard.getByRole('button', { name: 'Add to trip' }).click();
 
+    // The card (and its photo) closes once added.
+    await expect(pinCard).toHaveCount(0);
     await expect(page.getByText('Things to Do · not yet scheduled')).toBeVisible({ timeout: 10_000 });
   });
 
@@ -121,12 +123,30 @@ test.describe.serial('Trip planner detail page', () => {
 
     const results = page.getByTestId('nearby-results');
     await expect(results).toContainText('E2E Harbor Hotel', { timeout: 15_000 });
+
+    // A hotel pin's card only offers a stay, never an itinerary stop.
+    await page.locator('.mapboxgl-marker[title="E2E Harbor Hotel"]').dispatchEvent('click');
+    const pinCard = page.getByTestId('map-pin-card');
+    await expect(pinCard.getByRole('button', { name: 'Add to stays' })).toBeVisible();
+    await expect(pinCard.getByRole('button', { name: 'Add to trip' })).toHaveCount(0);
     expect(categories).toContain('hotels');
 
     // Adding a hotel shortlists it under Lodging, not in the itinerary.
     const hotelRow = results.getByTestId('nearby-place').filter({ hasText: 'E2E Harbor Hotel' });
-    await hotelRow.getByRole('button', { name: 'Add to stays' }).click();
+    await pinCard.getByRole('button', { name: 'Add to stays' }).click();
+    await expect(pinCard).toHaveCount(0);
     await expect(hotelRow.getByRole('button', { name: /added/i })).toBeDisabled();
+
+    // The saved stay behind the map must not paint through it.
+    const covered = await page.getByTestId('saved-hotel').filter({ hasText: 'E2E Harbor Hotel' })
+      .evaluate((card) => [card, ...card.querySelectorAll('*')].every((el) => {
+        const r = el.getBoundingClientRect();
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        if (!r.width || !r.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
+        return !!document.elementFromPoint(x, y)?.closest('[data-testid="map-overlay"]');
+      }));
+    expect(covered).toBe(true);
     await page.getByRole('button', { name: /collapse/i }).click();
     await expect(page.getByTestId('saved-hotel').filter({ hasText: 'E2E Harbor Hotel' })).toBeVisible();
     await expect(page.getByText('Things to Do · not yet scheduled').locator('..')).not.toContainText('E2E Harbor Hotel');
@@ -152,7 +172,7 @@ test.describe.serial('Trip planner detail page', () => {
     // Saving with missing fields highlights each one in place; the optional ones stay unmarked.
     await form.getByRole('button', { name: 'Save flight' }).click();
     await expect(form.getByRole('alert')).toContainText(/fix the 5 highlighted fields/i);
-    const airline = form.getByRole('combobox', { name: 'Airline', exact: true });
+    const airline = form.getByRole('combobox', { name: /^Airline/ }); // name gains the error text once shown
     await expect(airline).toHaveAttribute('aria-invalid', 'true');
     await expect(airline).toBeFocused();
     await expect(form.getByLabel('Flight number')).not.toHaveAttribute('aria-invalid', 'true');

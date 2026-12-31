@@ -18,6 +18,8 @@ export interface GeoPin {
   radius?: number; // saved-pin search-area radius in metres
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data?: any;
+  /** The pin is a hotel — the card offers a stay, not an itinerary stop. */
+  lodging?: boolean;
 }
 
 /** A single stop on a day route — ordered, 1-indexed `index` is shown on the marker. */
@@ -29,23 +31,30 @@ export interface RouteStop {
   index: number;
 }
 
-/** Actions the pin card can invoke back into the map (save/remove/adjust radius). */
+/** Actions the pin card can invoke back into the map (save/remove/adjust radius/close). */
 export interface PinCardActions {
   isSaved: boolean;
   radius: number;
   savePin: () => void;
   removePin: () => void;
   setRadius: (meters: number) => void;
+  close: () => void;
 }
 
 interface GeocodingFeature {
   id: string;
   place_name: string;
   center: [number, number];
+  properties?: { category?: string; maki?: string };
+}
+
+/** True when any Mapbox category / class / icon field says the place is somewhere to stay. */
+function isLodging(...fields: unknown[]): boolean {
+  return fields.some((f) => typeof f === 'string' && /hotel|hostel|motel|lodging/i.test(f));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface InternalPin { id: string; label: string; lng: number; lat: number; markerEl: HTMLDivElement; marker: any; radius?: number; transient?: boolean }
+interface InternalPin { id: string; label: string; lng: number; lat: number; markerEl: HTMLDivElement; marker: any; radius?: number; transient?: boolean; lodging?: boolean }
 
 interface GeoMapProps {
   isDark: boolean;
@@ -105,6 +114,7 @@ export interface HotelMarker {
   price?: string; // short price badge, e.g. "$434"
   /** Place details (address/photo). When set, clicking the marker opens the shared pin card with them. */
   data?: { address?: string; photoUrl?: string | null };
+  lodging?: boolean;
 }
 
 // POI label layers present in both streets-v12 and dark-v11
@@ -484,7 +494,7 @@ export function GeoMap({
     map.flyTo({ center: [pin.lng, pin.lat], duration: 500 });
     const found = pinsRef.current.find((p) => p.id === pinId);
     if (found) {
-      const geoPin: GeoPin = { id: found.id, label: found.label, lat: found.lat, lng: found.lng };
+      const geoPin: GeoPin = { id: found.id, label: found.label, lat: found.lat, lng: found.lng, lodging: found.lodging };
       onPinClick?.(geoPin);
       if (renderPinCard) {
         const wasOpen = openPinIdRef.current === geoPin.id;
@@ -516,7 +526,7 @@ export function GeoMap({
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function spawnPin(map: any, mapboxgl: any, pLng: number, pLat: number, label: string, pinId?: string, openCard = false, opts?: { transient?: boolean; radius?: number }): InternalPin {
+  function spawnPin(map: any, mapboxgl: any, pLng: number, pLat: number, label: string, pinId?: string, openCard = false, opts?: { transient?: boolean; radius?: number; lodging?: boolean }): InternalPin {
     const transient = opts?.transient ?? false;
     // A new transient preview replaces any previous one.
     if (transient) clearTransientPin();
@@ -533,7 +543,7 @@ export function GeoMap({
       .addTo(map);
 
     const id = pinId ?? (pinsRef.current.length === 0 && !transient ? 'default' : crypto.randomUUID());
-    const pin: InternalPin = { id, label, lng: pLng, lat: pLat, markerEl: el, marker, radius: opts?.radius, transient };
+    const pin: InternalPin = { id, label, lng: pLng, lat: pLat, markerEl: el, marker, radius: opts?.radius, transient, lodging: opts?.lodging };
 
     el.addEventListener('click', (e: MouseEvent) => {
       e.stopPropagation();
@@ -554,7 +564,7 @@ export function GeoMap({
     setInteractivePins([...pinsRef.current]);
     setActivePinId(id);
     if (renderPinCard && openCard) {
-      const geoPin: GeoPin = { id, label, lat: pLat, lng: pLng, radius: opts?.radius };
+      const geoPin: GeoPin = { id, label, lat: pLat, lng: pLng, radius: opts?.radius, lodging: opts?.lodging };
       setOpenPin(geoPin);
       fetchPlaceInfo(geoPin);
     }
@@ -630,7 +640,10 @@ export function GeoMap({
     // saved to the trip unless the user explicitly saves it.
     map.flyTo({ center: [fLng, fLat], zoom: 14, duration: 600 });
     import('mapbox-gl').then(({ default: mapboxgl }) =>
-      spawnPin(map, mapboxgl, fLng, fLat, label, undefined, true, { transient: true }));
+      spawnPin(map, mapboxgl, fLng, fLat, label, undefined, true, {
+        transient: true,
+        lodging: isLodging(feature.properties?.category, feature.properties?.maki),
+      }));
   }
 
   useEffect(() => {
@@ -683,7 +696,7 @@ export function GeoMap({
             const geom = feature.geometry as { type: 'Point'; coordinates: [number, number] };
             const [poiLng, poiLat] = geom.coordinates;
             if (renderPinCard) {
-              const geoPin: GeoPin = { id: `poi:${poiLng},${poiLat}`, label: name, lat: poiLat, lng: poiLng };
+              const geoPin: GeoPin = { id: `poi:${poiLng},${poiLat}`, label: name, lat: poiLat, lng: poiLng, lodging: isLodging(props.class, props.maki) };
               onPinClick?.(geoPin);
               setOpenPin(geoPin);
               fetchPlaceInfo(geoPin);
@@ -866,7 +879,7 @@ export function GeoMap({
           onHotelMarkerClickRef.current?.(h.id);
           if (h.data && renderPinCardRef.current) {
             // Same card as a map click / search result — one place card, never two.
-            setOpenPin({ id: `place:${h.id}`, label: h.label, lat: h.lat, lng: h.lng, data: h.data });
+            setOpenPin({ id: `place:${h.id}`, label: h.label, lat: h.lat, lng: h.lng, data: h.data, lodging: h.lodging });
           }
         });
         const marker = new mapboxgl.Marker({ element: el, offset: [0, h.id === highlightedHotelId ? -2 : 0] }).setLngLat([h.lng, h.lat]).addTo(map);
@@ -958,6 +971,7 @@ export function GeoMap({
     savePin: () => { if (openPin) savePin(openPin.id); },
     removePin: () => { if (openPin) { removePin(openPin.id); setOpenPin(null); } },
     setRadius: (m: number) => { if (openPin) setPinRadius(openPin.id, m); },
+    close: () => setOpenPin(null),
   };
   // The action callbacks only read refs when invoked from the card's event
   // handlers (never during render), so this is safe.

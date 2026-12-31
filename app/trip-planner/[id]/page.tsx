@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { TRIP_ASSETS } from '@/lib/tripAssets';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import { useTheme } from '@/contexts/ThemeContext';
 import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
@@ -278,8 +279,8 @@ export default function TripDetailPage() {
   });
   const nearbyPlaces: NearbyPlace[] = useMemo(() => nearbyQuery.data ?? [], [nearbyQuery.data]);
   const placeMarkers: HotelMarker[] = useMemo(
-    () => nearbyPlaces.map((p) => ({ id: p.id, lng: p.lng, lat: p.lat, label: p.name, data: { address: p.address, photoUrl: p.photoUrl } })),
-    [nearbyPlaces],
+    () => nearbyPlaces.map((p) => ({ id: p.id, lng: p.lng, lat: p.lat, label: p.name, data: { address: p.address, photoUrl: p.photoUrl }, lodging: nearbyCategory === 'hotels' })),
+    [nearbyPlaces, nearbyCategory],
   );
 
   function openPlacesForDay(date: string) {
@@ -419,8 +420,6 @@ export default function TripDetailPage() {
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [flyFrom, setFlyFrom] = useState<{ x: number; y: number; key: number } | null>(null);
   // Per-pin "Add to trip" button state while the activity + its photo save.
-  const [addingPinId, setAddingPinId] = useState<string | null>(null);
-  const [addedPinId, setAddedPinId] = useState<string | null>(null);
   function playAddedAnimation(activityId: string, origin: { x: number; y: number }) {
     setJustAddedId(activityId);
     setFlyFrom({ ...origin, key: Date.now() });
@@ -561,6 +560,10 @@ export default function TripDetailPage() {
     const storedAddress = placeInfo?.address || coords;
     const photoUrl = placeInfo?.photoUrl;
 
+    // A hotel pin is saved under Lodging, never as an itinerary stop.
+    const placeId = pin.id.startsWith('place:') ? pin.id.slice('place:'.length) : `${pin.lng},${pin.lat}`;
+    const isStay = hotels.some((h) => h.item_id === placeHotelItemId(placeId));
+
     const tuck = (
       <>
         {photoUrl ? (
@@ -601,14 +604,38 @@ export default function TripDetailPage() {
             </p>
           )}
 
+          {pin.lodging ? (
           <button
             type="button"
-            disabled={addingPinId === pin.id}
+            disabled={isStay}
             onClick={async (e) => {
-              if (!trip || addingPinId === pin.id) return;
+              if (!trip) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const name = pin.label || 'Pin';
-              setAddingPinId(pin.id);
+              playAddedAnimation(placeHotelItemId(placeId), { x: rect.left + rect.width / 2, y: rect.top });
+              actions.close();
+              const url = photoUrl || await trpc.places.getPhoto.query({ name, address: coords }).catch(() => null);
+              addBookmark({
+                type: 'hotel',
+                title: name,
+                item_id: placeHotelItemId(placeId),
+                data: hotelBookmarkFromPlace(
+                  { id: placeId, name, address: storedAddress, lat: pin.lat, lng: pin.lng, photoUrl: url },
+                  trip.start_date, trip.end_date,
+                ),
+              });
+            }}
+            className={btn('value', 'md', 'w-full text-xs! disabled:opacity-100')}
+          >
+            {isStay ? 'Added ✓' : 'Add to stays'}
+          </button>
+          ) : (
+          <button
+            type="button"
+            onClick={async (e) => {
+              if (!trip) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const name = pin.label || 'Pin';
               const activityId = addActivity(trip.id, name, storedAddress, {
                 lat: pin.lat, lng: pin.lng, pin_id: actions.isSaved ? pin.id : undefined,
               });
@@ -618,38 +645,20 @@ export default function TripDetailPage() {
                 ? patchItineraryActivity(trip.id, addToDay, activityId, { photo_url: url })
                 : patchActivity(trip.id, activityId, { photo_url: url });
               playAddedAnimation(activityId, { x: rect.left + rect.width / 2, y: rect.top });
+              // Added — close the card so its photo doesn't stay over the map.
+              actions.close();
               try {
-                if (photoUrl) {
-                  patchPhoto(photoUrl);
-                } else {
-                  const url = await trpc.places.getPhoto.query({ name, address: coords });
-                  if (url) patchPhoto(url);
-                }
+                const url = photoUrl || await trpc.places.getPhoto.query({ name, address: coords });
+                if (url) patchPhoto(url);
               } catch {
                 /* photo is best-effort — the activity is already saved */
-              } finally {
-                setAddingPinId((cur) => (cur === pin.id ? null : cur));
-                setAddedPinId(pin.id);
-                window.setTimeout(() => setAddedPinId((cur) => (cur === pin.id ? null : cur)), 1400);
               }
             }}
-            className={btn('value', 'md', 'w-full text-xs! disabled:opacity-100')}
+            className={btn('value', 'md', 'w-full text-xs!')}
           >
-            {addingPinId === pin.id ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="cv-pxspin" aria-hidden /> Adding…
-              </span>
-            ) : addedPinId === pin.id ? (
-              <span className="inline-flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none" aria-hidden>
-                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Added
-              </span>
-            ) : (
-              'Add to trip'
-            )}
+            Add to trip
           </button>
+          )}
 
           {/* Saved-pin search area — a pin kept in the trip marks a default-radius area. */}
           {actions.isSaved ? (
@@ -1497,8 +1506,10 @@ export default function TripDetailPage() {
           </div>
 
           {/* Expanded map overlay */}
-          {mapExpanded && (
-            <div className="fixed inset-0 z-50 flex flex-col" style={{ background: isDark ? '#0a0a0b' : '#111827' }}>
+          {/* Portalled to <body>: inside this sidebar its z-index is trapped, and positioned
+              content further down the page (saved stay photos) paints over the map. */}
+          {mapExpanded && createPortal(
+            <div data-testid="map-overlay" role="dialog" aria-modal="true" aria-label="Expanded map" className="fixed inset-0 z-50 flex flex-col font-sans" style={{ background: isDark ? '#0a0a0b' : '#111827' }}>
               {/* Overlay header */}
               <div className={`flex items-center justify-between px-5 py-3 shrink-0 border-b ${
                 isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'
@@ -1524,7 +1535,7 @@ export default function TripDetailPage() {
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
                 {mapArea && (
-                  <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
+                  <aside aria-label="Places near the map" className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1618,7 +1629,8 @@ export default function TripDetailPage() {
                   />
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
 
           {/* Weather — placeholder */}
