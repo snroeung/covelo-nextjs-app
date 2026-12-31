@@ -7,13 +7,12 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { CollectionBanner } from '@/components/offers/CollectionBanner';
 import { TransferBonusBanner } from '@/components/offers/TransferBonusBanner';
 import { usePointsCalc } from '@/hooks/usePointsCalc';
-import { AddToTripButton } from '@/components/layout/AddToTripButton';
 import { CompareModal } from '@/components/booking/CompareModal';
 import { useRankedViews } from '@/hooks/useRankedViews';
 import { flightQuoteDates, flightSubjectKey } from '@/lib/reports/subject';
 import type { OptionRowView } from '@/lib/points/rowView';
 import { cabinLabel, isManualFlight } from '@/lib/flights/manualOffer';
-import { buildRouteViews, getAirlineColor, getOfferFlightInfo, getOfferTripDates, totalTripDuration, type RouteView } from '@/lib/flights/itinerary';
+import { buildRouteViews, getAirlineColor, getOfferFlightInfo, getOfferTripDates, type RouteView } from '@/lib/flights/itinerary';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -146,7 +145,7 @@ interface BestValueStripProps {
   repricing?: boolean;
 }
 
-function BestValueStrip({ totalAmount, best, hasPoints, onCompare, isDark, textPrimary, textMuted, dividerCls, repricing }: BestValueStripProps) {
+function BestValueStrip({ best, hasPoints, onCompare, isDark, textPrimary, textMuted, dividerCls, repricing }: BestValueStripProps) {
   const boxCls = isDark ? 'bg-gph-dark-linesoft border-gph-dark-line' : 'bg-gray-50 border-gray-200';
   return (
     <div className={`border-t px-3.5 py-3 md:px-5 md:py-4 flex flex-col gap-2.5 md:flex-row md:items-center md:gap-5 ${dividerCls}`}>
@@ -232,15 +231,6 @@ export function FlightCard({ offer, repricing = false, onEditPrice }: { offer: a
   const tripMetaCls = isDark ? 'text-gph-dark-muted' : 'text-gray-600';
 
   const collection = offer.collection as { collection_name: string; issuer: string; perk_summary: string; source_url: string | null; limited_time_offer?: boolean } | undefined;
-
-  const addToTrip = (
-    <AddToTripButton
-      type="flight"
-      itemId={offer.id}
-      title={`${airline} · ${originCode} → ${destCode}`}
-      data={offer}
-    />
-  );
 
   return (
     <article data-testid="flight-card" aria-busy={repricing || undefined} className={`rounded-xl border ${cardBg} ${repricing ? 'cv-resweep' : ''}`}>
