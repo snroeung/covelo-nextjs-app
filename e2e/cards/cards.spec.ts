@@ -21,6 +21,13 @@ test.describe('Cards — desktop', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cards');
 
     await stack(page).getByRole('button', { name: 'Capital One Venture X', exact: true }).click({ position: { x: 60, y: 30 } });
+    const picked = stack(page).getByRole('button', { name: 'Capital One Venture X', exact: true });
+    await expect(picked).toHaveAttribute('aria-pressed', 'true');
+    // Fully uncovered: the next card starts below its bottom edge
+    await expect.poll(() => picked.evaluate((el) => {
+      const next = el.closest('li')!.nextElementSibling!;
+      return next.getBoundingClientRect().top >= el.getBoundingClientRect().bottom;
+    })).toBe(true);
     const details = page.getByRole('article', { name: 'Venture X' });
     await expect(details.getByRole('img', { name: 'Capital One Venture X card' })).toBeVisible();
     await expect(details.getByText('ANNUAL FEE')).toBeVisible();
@@ -126,6 +133,39 @@ test.describe('Cards — phone', () => {
     await expect(flip).toHaveAttribute('aria-pressed', 'false');
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
+  });
+
+  test('opening a card empties its slot and drops the rest; the pile or a swipe down puts it back', async ({ page }) => {
+    await page.goto('/cards');
+    const opener = stack(page).getByRole('button', { name: 'Open Chase Sapphire Preferred' });
+    const slot = page.getByTestId('card-stack').locator('> li:has(button[aria-label="Open Chase Sapphire Preferred"])');
+    await expect(opener).toBeVisible();
+    const rest = await tops(page);
+    const sheet = page.getByRole('dialog', { name: 'Sapphire Preferred' });
+
+    await opener.tap({ position: { x: 100, y: 25 } });
+    await expect(slot).toHaveCSS('opacity', '0');
+    await expect.poll(async () => (await tops(page))[1]).toBeGreaterThan(rest[1] + 200);
+    await sheet.getByRole('button', { name: 'Back to all cards' }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(slot).toHaveCSS('opacity', '1');
+    await expect.poll(() => tops(page)).toEqual(rest);
+
+    await opener.tap({ position: { x: 100, y: 25 } });
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(600); // glide in
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (to: number) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 190, y: 250 }] });
+      for (let y = 270; y <= to; y += 20) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 190, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(310); // too short: settles back
+    await page.waitForTimeout(500);
+    await expect(sheet).toBeVisible();
+    await swipe(450);
+    await expect(sheet).toBeHidden();
+    await expect.poll(() => tops(page)).toEqual(rest);
   });
 
   test('a link in the sheet opens the next page at its top', async ({ page }) => {

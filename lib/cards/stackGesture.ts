@@ -28,3 +28,32 @@ export function fanProgress(dy: number): number {
 export function isPullDown(scrollY: number, dx: number, dy: number): boolean {
   return scrollY <= 0 && dy > 0 && dy > Math.abs(dx);
 }
+
+// ─── Opening a card ──────────────────────────────────────────────────────────
+
+/** Where a card sat in the stack when it was tapped, in viewport pixels. */
+export interface CardSlot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** How much of it showed above the next card */
+  strip: number;
+}
+
+/** Transform that draws the opened card (at `target`) back over its slot in the stack. */
+export function slotTransform(slot: CardSlot, target: { left: number; top: number; width: number }): string {
+  const scale = target.width > 0 ? slot.width / target.width : 1;
+  return `translate(${slot.left - target.left}px, ${slot.top - target.top}px) scale(${scale})`;
+}
+
+/** Clip that hides the part of the card its neighbour covered. `scale` is slot width / card width. */
+export function slotClip(slot: CardSlot, targetWidth: number): string {
+  const scale = targetWidth > 0 ? slot.width / targetWidth : 1;
+  return `inset(0px 0px ${Math.max(slot.height - slot.strip, 0) / scale}px 0px round 14px)`;
+}
+
+/** A downward swipe on the open card this long puts it back. */
+export function shouldDismiss(dy: number): boolean {
+  return dy > 110;
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CardBack, CardFront } from '@/components/cards/CardFaces';
 import { CardDetails } from '@/components/cards/CardDetails';
@@ -14,6 +14,7 @@ import { useSelectedCards } from '@/contexts/SelectedCardsContext';
 import { useCardCatalog } from '@/hooks/useCardCatalog';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cardsInWallet } from '@/lib/cards/catalog';
+import type { CardSlot } from '@/lib/cards/stackGesture';
 import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
 
 const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-muted';
@@ -28,14 +29,17 @@ export function CardsPage() {
   const [mineOnly, setMineOnly] = useState(false);
   const [picking, setPicking] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ id: string; slot: CardSlot } | null>(null);
+  const [closing, setClosing] = useState(false);
 
   const all = useMemo(() => data ?? [], [data]);
   const allNames = useMemo(() => all.map((c) => c.name), [all]);
   const cards = mineOnly ? cardsInWallet(all, selectedCards) : all;
   // The picked card may be filtered out by "My cards only"
   const selected = cards.find((c) => c.id === selectedId) ?? cards[0];
-  const open = cards.find((c) => c.id === openId);
+  const open = cards.find((c) => c.id === opened?.id);
+  const onClosing = useCallback(() => setClosing(true), []);
+  const onClose = useCallback(() => { setOpened(null); setClosing(false); }, []);
 
   function showMine(on: boolean) {
     setMineOnly(on);
@@ -96,7 +100,12 @@ export function CardsPage() {
         ) : (
           <>
             <div className="md:hidden">
-              <MobileCardStack cards={cards} onOpen={setOpenId} />
+              <MobileCardStack
+                cards={cards}
+                openId={open?.id ?? null}
+                parted={!!open && !closing}
+                onOpen={(id, slot) => { setClosing(false); setOpened({ id, slot }); }}
+              />
             </div>
             <div className="hidden items-start gap-10 md:flex">
               <DesktopCardStack cards={cards} selectedId={selected.id} onSelect={setSelectedId} />
@@ -121,7 +130,17 @@ export function CardsPage() {
         )}
       </div>
 
-      {open && !isDesktop && <CardSheet key={open.id} card={open} allNames={allNames} onClose={() => setOpenId(null)} />}
+      {open && opened && !isDesktop && (
+        <CardSheet
+          key={open.id}
+          card={open}
+          slot={opened.slot}
+          pile={cards.filter((c) => c.id !== open.id).slice(0, 3)}
+          allNames={allNames}
+          onClosing={onClosing}
+          onClose={onClose}
+        />
+      )}
     </div>
   );
 }

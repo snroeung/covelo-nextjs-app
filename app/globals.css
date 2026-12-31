@@ -523,13 +523,21 @@ body {
 .cv-card-stack { container-type: inline-size; }
 .cv-card-stack > li + li { margin-top: calc(var(--peek) - 100cqw / 1.586); }
 .cv-card-stack.is-pulling > li { transition: none; }
+/* One card is open (CardSheet): its slot is empty and the rest drop toward the pile */
+.cv-card-stack.is-parted > li { transform: translateY(75vh); transition-duration: .5s; }
+.cv-card-stack > li.is-out { opacity: 0; transform: none; }
 
 .cv-card-flip { transform-style: preserve-3d; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
 .cv-card-flip.is-flipped { transform: rotateY(180deg); }
 .cv-card-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-.cv-card-pop { animation: cv-card-pop .38s cubic-bezier(.2, .8, .2, 1); }
-.cv-card-fade { animation: cv-card-fade .25s ease-out; }
-@keyframes cv-card-pop { from { transform: translateY(80px) scale(.92); opacity: .3; } }
+.cv-card-fade { animation: cv-card-fade .3s ease-out; }
+.cv-card-rise { animation: cv-card-rise .4s .12s cubic-bezier(.2, .8, .2, 1) backwards; }
+.cv-card-pile { animation: cv-card-pile .5s cubic-bezier(.3, .9, .25, 1); }
+.cv-card-sheet.is-closing { pointer-events: none; }
+.cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile) { animation: cv-card-out .26s ease-out forwards; }
+@keyframes cv-card-rise { from { transform: translateY(28px); opacity: 0; } }
+@keyframes cv-card-pile { from { transform: translateY(100%); } }
+@keyframes cv-card-out { to { opacity: 0; } }
 @keyframes cv-card-fade { from { opacity: 0; } }
 
 /* Loading: outlines dealt into the stack one after another */
@@ -546,6 +554,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cv-card-stack > li { position: static; transition: none; }
   .cv-card-flip { transition: none; }
-  .cv-card-pop, .cv-card-fade, .cv-deal { animation: none; }
+  .cv-card-stack.is-parted > li { transform: none; }
+  .cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-deal { animation: none; }
   .cv-deal { opacity: 1; }
 }
