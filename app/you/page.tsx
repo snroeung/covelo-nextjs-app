@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { NavBar } from '@/components/layout/NavBar';
@@ -9,6 +10,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSelectedCards } from '@/contexts/SelectedCardsContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { CARD_IMAGES } from '@/lib/cardImages';
+import { isEnabled } from '@/lib/feature-flags';
+import type { CardId } from '@/lib/points/types';
 
 // Estimate shown in the sidebar balance summary (CLAUDE.md: ~1.25¢/pt)
 const CENTS_PER_POINT = 1.25;
@@ -18,6 +22,31 @@ const rowCls = 'flex min-h-14 items-center gap-3 px-4 text-[14.5px] font-bold te
 
 function Chevron() {
   return <span aria-hidden="true" className="ml-auto text-gph-muted">›</span>;
+}
+
+const BANNER_CARDS: CardId[] = ['amex_gold', 'c1_venture_x', 'chase_preferred'];
+
+/** Phone only: desktop reaches Cards from the Discover menu. */
+function CardsBanner() {
+  return (
+    <Link
+      href="/cards"
+      className="mt-5 flex min-h-20 items-center gap-4 overflow-hidden rounded-2xl bg-cv-green-800 py-3 pl-4 pr-4 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gph-ink md:hidden"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[17px] font-extrabold tracking-tight">Card guide</span>
+        <span className="mt-0.5 block text-[13px] leading-snug">Biggest features and live offers for each card</span>
+      </span>
+      <span aria-hidden="true" className="relative h-[62px] w-[84px] shrink-0">
+        {BANNER_CARDS.map((id, i) => (
+          <span key={id} className="absolute inset-x-0 block aspect-[1.586/1] overflow-hidden rounded-md shadow-[0_2px_6px_rgba(0,0,0,0.35)]" style={{ top: i * 11 }}>
+            <Image src={CARD_IMAGES[id]!} alt="" fill sizes="84px" className="object-cover" />
+          </span>
+        ))}
+      </span>
+      <span aria-hidden="true">›</span>
+    </Link>
+  );
 }
 
 export default function YouPage() {
@@ -81,6 +110,8 @@ export default function YouPage() {
             </section>
           </div>
         )}
+
+        {isEnabled('ui:cards') && <CardsBanner />}
 
         <section aria-label="Appearance" className="mt-5 flex flex-col gap-2">
           <h2 className={`px-1 ${label}`}>Appearance</h2>

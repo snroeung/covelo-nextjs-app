@@ -47,6 +47,12 @@ test.describe('You page — phone', () => {
     await expect(page).toHaveURL(/\/you$/);
   });
 
+  test('the card guide banner opens Cards', async ({ page }) => {
+    await page.goto('/you');
+    await page.getByRole('link', { name: /Card guide/ }).tap();
+    await expect(page).toHaveURL(/\/cards$/);
+  });
+
   test('theme toggle switches the page theme', async ({ page }) => {
     await page.goto('/you');
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
@@ -72,6 +78,12 @@ test.describe('You page — phone', () => {
 });
 
 test.describe('You page — desktop', () => {
+  test('the card guide banner is phone-only', async ({ page }) => {
+    await page.goto('/you');
+    await expect(page.getByTestId('you-balance')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Card guide/ })).toBeHidden();
+  });
+
   test('the bottom tab bar is phone-only', async ({ page }) => {
     await page.goto('/discover');
     await expect(tabBar(page)).toBeHidden();
