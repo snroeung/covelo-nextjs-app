@@ -28,10 +28,12 @@ export function useCardOffers(card: CatalogCard) {
     const live = liveOffers([...(transfer.data ?? []), ...(spending.data ?? [])], new Date(), browserTimeZone());
     return offersForCard(card, live).sort(sortByValueThenRecency);
   }, [card, transfer.data, spending.data]);
+  // A failed (or offline) query with nothing cached. A failed refetch keeps showing what it had.
+  const missing = [transfer, spending].some((q) => !q.data && (q.isError || q.isPaused));
   return {
     offers,
     isLoading: transfer.isLoading || spending.isLoading,
-    isError: transfer.isError || spending.isError,
+    missing,
   };
 }
 

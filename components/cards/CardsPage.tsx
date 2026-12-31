@@ -8,6 +8,8 @@ import { CardSheet } from '@/components/cards/CardSheet';
 import { CardsLoading } from '@/components/cards/CardsLoading';
 import { DesktopCardStack, MobileCardStack } from '@/components/cards/CardStacks';
 import { btn } from '@/components/ui/button';
+import { CardSelector } from '@/components/wallet/CardSelector';
+import { useAuth } from '@/contexts/AuthContext';
 import { useSelectedCards } from '@/contexts/SelectedCardsContext';
 import { useCardCatalog } from '@/hooks/useCardCatalog';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -17,10 +19,12 @@ import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
 const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-muted';
 
 export function CardsPage() {
-  const { data, isLoading, isError, isFetching, refetch } = useCardCatalog();
+  const { data, isError, isFetching, isPaused, refetch } = useCardCatalog();
+  const { user } = useAuth();
   const { selectedCards } = useSelectedCards();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [mineOnly, setMineOnly] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -57,9 +61,19 @@ export function CardsPage() {
       <p className="mt-2.5 text-sm leading-normal text-gph-muted md:hidden">Tap a card to flip it over and see its biggest features.</p>
 
       <div className="mt-4.5 md:mt-7">
-        {isLoading ? (
+        {picking ? (
+          <section aria-label="Add your cards" className="max-w-md rounded-xl border border-gph-line bg-gph-card p-4 [&_button]:min-h-11">
+            <CardSelector />
+            {!user && (
+              <p className="mt-4 text-sm text-gph-muted">
+                <Link href="/auth" className={btn('link')}>Sign in</Link> to keep these for next time.
+              </p>
+            )}
+            <button type="button" onClick={() => setPicking(false)} className={btn('primary', 'md', 'mt-4 w-full')}>Done</button>
+          </section>
+        ) : !data && !isError && !isPaused ? (
           <CardsLoading />
-        ) : isError ? (
+        ) : !data ? (
           <div role="alert" className="flex flex-col items-start gap-3 py-6">
             <p className="text-sm text-gph-muted">The cards didn’t load. Check your connection and try again.</p>
             <button type="button" className={btn('secondary')} disabled={isFetching} onClick={() => refetch()}>
@@ -69,7 +83,7 @@ export function CardsPage() {
         ) : !selected ? (
           <p className="py-6 text-sm text-gph-muted">
             {mineOnly && all.length > 0 ? (
-              <>None of the cards here are in your wallet yet. <Link href="/settings" className={btn('link')}>Add your cards</Link></>
+              <>None of the cards here are in your wallet yet. <button type="button" onClick={() => setPicking(true)} className={btn('link')}>Add your cards</button></>
             ) : 'No cards to show yet.'}
           </p>
         ) : (

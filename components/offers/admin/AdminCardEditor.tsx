@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CardFront } from '@/components/cards/CardFaces';
 import { btn } from '@/components/ui/button';
@@ -13,7 +13,8 @@ import { CARD_NAMES, type CardId, type PortalId } from '@/lib/points/types';
 import { trpc } from '@/lib/trpc-client';
 import type { AdminCatalogCard, CardFeature } from '@/lib/types/cards';
 
-const ICON_BTN = 'grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-gph-line bg-gph-card text-gph-muted hover:text-gph-ink disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-gph-ink';
+const ICON_BTN = btn('secondary', 'icon', 'shrink-0');
+const MAX_FEE = 100_000; // the router's limit
 
 interface FeatureRow extends CardFeature { key: number }
 
@@ -49,8 +50,11 @@ function savedLine(card: AdminCatalogCard): string {
 }
 
 /** Remount (key by card id) to switch cards. `card` null = adding one. */
-export function AdminCardEditor({ card, onSaved, onDiscard }: {
+export function AdminCardEditor({ card, others, onDirtyChange, onSaved, onDiscard }: {
   card: AdminCatalogCard | null;
+  /** Every other card, to refuse a second one with the same name */
+  others: readonly AdminCatalogCard[];
+  onDirtyChange: (dirty: boolean) => void;
   onSaved: (id: string) => void;
   /** New card thrown away; an existing one just goes back to its saved values */
   onDiscard: () => void;
@@ -58,15 +62,36 @@ export function AdminCardEditor({ card, onSaved, onDiscard }: {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(() => toForm(card));
   const [nextKey, setNextKey] = useState(card?.features.length ?? 0);
+
+  // What the form is compared with: the loaded card, or what was last saved from here
+  const [base, setBase] = useState(form);
+  const dirty = JSON.stringify(form) !== JSON.stringify(base);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  // A newer row arrived (a save, or another admin): show it unless there are unsaved edits
+  const [seen, setSeen] = useState(card?.updated_at);
+  if (card && card.updated_at !== seen) {
+    setSeen(card.updated_at);
+    if (!dirty) {
+      const fresh = toForm(card);
+      setForm(fresh);
+      setBase(fresh);
+      setNextKey(card.features.length);
+    }
+  }
+
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const setFeature = (i: number, patch: Partial<CardFeature>) =>
     set({ features: form.features.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
 
   const fee = form.annualFee.trim();
+  const name = form.name.trim().toLowerCase();
+  const link = form.issuerUrl.trim();
   const problem =
-    !form.name.trim() ? 'Card name is required.'
+    !name ? 'Card name is required.'
+    : others.some((c) => c.issuer === form.issuer && c.name.toLowerCase() === name) ? 'That card is already in the list.'
     : fee && !/^\d{1,6}$/.test(fee) ? 'Annual fee must be a whole number of dollars.'
-    : form.issuerUrl.trim() && !/^https:\/\/\S+\.\S+/.test(form.issuerUrl.trim()) ? 'Issuer page link must start with https://.'
+    : Number(fee) > MAX_FEE ? 'Annual fee can’t be more than $100,000.'
+    : link && !(link.startsWith('https://') && URL.canParse(link)) ? 'Issuer page link must start with https://.'
     : form.features.some((f) => !f.title.trim()) ? 'Every feature needs a title.'
     : null;
 
@@ -85,6 +110,7 @@ export function AdminCardEditor({ card, onSaved, onDiscard }: {
       visible: form.visible,
     }),
     onSuccess: async ({ id }) => {
+      setBase(form);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cardKeys.adminList }),
         queryClient.invalidateQueries({ queryKey: cardKeys.list }),
@@ -95,8 +121,10 @@ export function AdminCardEditor({ card, onSaved, onDiscard }: {
 
   function discard() {
     save.reset();
-    if (card) setForm(toForm(card));
-    else onDiscard();
+    if (!card) { onDiscard(); return; }
+    const fresh = toForm(card);
+    setForm(fresh);
+    setBase(fresh);
   }
 
   return (
@@ -105,6 +133,7 @@ export function AdminCardEditor({ card, onSaved, onDiscard }: {
       onSubmit={(e) => { e.preventDefault(); if (!problem) save.mutate(); }}
       className="min-w-0 rounded-xl border-[1.5px] border-gph-ink bg-gph-card p-4 md:p-5"
     >
+      <fieldset disabled={save.isPending} className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id="card-editor-title" className="text-[22px] font-extrabold tracking-tight text-gph-ink">
           {card ? `Edit ${card.name}` : 'Add card'}
@@ -206,13 +235,17 @@ export function AdminCardEditor({ card, onSaved, onDiscard }: {
       <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-gph-line pt-4">
         <label className="mr-auto flex min-h-11 cursor-pointer items-center gap-2 text-[13px] font-semibold text-gph-ink">
           <input type="checkbox" checked={form.visible} onChange={(e) => set({ visible: e.target.checked })} className="h-[18px] w-[18px] accent-cv-green-800" />
-          Show on the Cards page
+          <span>
+            Show on the Cards page
+            <span className="block text-xs font-normal text-gph-muted">Hidden cards also lose their fee in onboarding</span>
+          </span>
         </label>
         <button type="button" onClick={discard} disabled={save.isPending} className={btn('secondary')}>Discard</button>
         <button type="submit" disabled={!!problem || save.isPending} className={btn('accent')}>
           {save.isPending ? 'Saving…' : 'Save card'}
         </button>
       </div>
+      </fieldset>
     </form>
   );
 }

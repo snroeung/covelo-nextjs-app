@@ -62,9 +62,9 @@ describe('board tips', () => {
   const gold = card({ id: 'amex_gold', issuer: 'amex', name: 'Gold' });
 
   it('never searches for a bare one-word name', () => {
-    expect(cardPhrases(gold)).toEqual(['Amex Gold', 'American Express Gold', 'Gold Card']);
+    expect(cardPhrases(gold)).toEqual(['Amex Gold', 'American Express Gold']);
     expect(tipQuery(card({ name: 'Venture X' }))).toBe('"Venture X"');
-    expect(tipQuery(gold)).toBe('"Amex Gold" or "American Express Gold" or "Gold Card"');
+    expect(tipQuery(gold)).toBe('"Amex Gold" or "American Express Gold"');
   });
 
   it('does not mistake Venture X for Venture', () => {
@@ -76,6 +76,7 @@ describe('board tips', () => {
 
   it('ignores the ordinary word', () => {
     expect(mentionsCard('Struck gold with this fare', gold, names)).toBe(false);
+    expect(mentionsCard('Delta SkyMiles Gold Card bags', gold, names)).toBe(false);
     expect(mentionsCard('amex gold dining credit', gold, names)).toBe(true);
   });
 });

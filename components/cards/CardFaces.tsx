@@ -63,8 +63,8 @@ export function CardBack({ card }: { card: CatalogCard }) {
           <>
             <span className={`mt-3.5 ${BACK_LABEL}`}>TOP FEATURES</span>
             <span className="mt-1.5 flex flex-col gap-1.5">
-              {top.map((f) => (
-                <span key={f.short_label} className="flex items-center gap-2 text-[13.5px] font-bold leading-tight">
+              {top.map((f, i) => (
+                <span key={i} className="flex items-center gap-2 text-[13.5px] font-bold leading-tight">
                   <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
                   {f.short_label}
                 </span>

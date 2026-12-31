@@ -62,11 +62,11 @@ const ISSUER_WORDS: Record<PortalId, string[]> = {
 
 /**
  * Phrases that name this card in a post. A one-word name ("Gold", "Blue") is an ordinary
- * word, so it only counts next to its issuer or the word "card".
+ * word, so it only counts next to its issuer ("Green Card" alone is something else).
  */
 export function cardPhrases(card: Pick<CatalogCard, 'name' | 'issuer'>): string[] {
   if (card.name.includes(' ')) return [card.name];
-  return [...ISSUER_WORDS[card.issuer].map((w) => `${w} ${card.name}`), `${card.name} Card`];
+  return ISSUER_WORDS[card.issuer].map((w) => `${w} ${card.name}`);
 }
 
 /** Board search query: any of the card's phrases (the feed uses Postgres websearch syntax). */

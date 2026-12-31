@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { CardBack, CardFront } from '@/components/cards/CardFaces';
 import { CardDetails } from '@/components/cards/CardDetails';
+import { btn } from '@/components/ui/button';
 import { useScrollLock } from '@/hooks/useScrollLock';
 import type { CatalogCard } from '@/lib/types/cards';
 
@@ -48,7 +49,7 @@ export function CardSheet({ card, allNames, onClose }: { card: CatalogCard; allN
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 shrink-0 rounded-full bg-gph-linesoft px-4 text-[13px] font-bold text-gph-ink focus-visible:outline-2 focus-visible:outline-gph-ink"
+            className={btn('secondary', 'md', 'shrink-0')}
           >
             Done
           </button>

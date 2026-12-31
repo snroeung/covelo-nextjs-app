@@ -22,7 +22,7 @@ export function CardSelector() {
 
   const headingColor  = isDark ? 'text-gph-dark-ink'   : 'text-gray-900';
   const countColor    = isDark ? 'text-gph-dark-muted' : 'text-gray-500';
-  const issuerColor   = isDark ? 'text-gph-dark-muted' : 'text-gray-400';
+  const issuerColor   = isDark ? 'text-gph-dark-muted' : 'text-gray-500';
 
   const visibleGroups = expanded ? CARD_GROUPS : CARD_GROUPS.slice(0, VISIBLE_GROUPS);
   const hiddenCount   = CARD_GROUPS.slice(VISIBLE_GROUPS).reduce((n, g) => n + g.cards.length, 0);

@@ -31,6 +31,23 @@ test.describe('Cards — desktop', () => {
     await expectAccessible(page);
   });
 
+  test('a visitor with no wallet can add cards from "My cards only"', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, ...MOBILE });
+    const page = await context.newPage();
+    await page.goto('/cards');
+    await expect(stack(page).getByRole('listitem').nth(1)).toBeVisible();
+    await page.getByRole('button', { name: 'My cards', exact: true }).tap();
+    await page.getByRole('button', { name: 'Add your cards' }).tap();
+    const picker = page.getByRole('region', { name: 'Add your cards' });
+    await expect(picker.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await picker.getByRole('button', { name: /Sapphire Preferred/ }).tap();
+    await expectNoHorizontalScroll(page);
+    await expectAccessible(page);
+    await picker.getByRole('button', { name: 'Done' }).tap();
+    await expect(stack(page).getByRole('listitem')).toHaveCount(1);
+    await context.close();
+  });
+
   test('"My cards only" narrows the stack to the wallet', async ({ page }) => {
     await page.goto('/cards');
     await expect(stack(page).getByRole('listitem').nth(1)).toBeVisible();
@@ -40,7 +57,7 @@ test.describe('Cards — desktop', () => {
     await expect(async () => {
       const left = await stack(page).getByRole('listitem').count();
       expect(left).toBeLessThan(all);
-      if (left === 0) await expect(page.getByRole('link', { name: 'Add your cards' })).toBeVisible();
+      if (left === 0) await expect(page.getByRole('button', { name: 'Add your cards' })).toBeVisible();
     }).toPass();
   });
 
@@ -173,6 +190,12 @@ test.describe('Admin — Cards tab', () => {
     await page.getByRole('button', { name: 'Save card' }).click();
     await expect(row).toContainText('1 feature · hidden');
     await expect(page.getByLabel('Feature 1 title')).toHaveValue('Second');
+
+    // Leaving a changed form asks first
+    await page.getByLabel(/ANNUAL FEE/).fill('55');
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByRole('button', { name: /^Venture X/ }).click();
+    await expect(page.getByLabel(/ANNUAL FEE/)).toHaveValue('55');
 
     await page.getByLabel(/ANNUAL FEE/).fill('12x');
     await expect(page.getByRole('button', { name: 'Save card' })).toBeDisabled();

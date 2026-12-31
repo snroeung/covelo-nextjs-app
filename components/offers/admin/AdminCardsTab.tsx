@@ -12,13 +12,14 @@ import { trpc } from '@/lib/trpc-client';
 
 /** Admin → Cards: every card_catalog row on the left, the editor for the picked one on the right. */
 export function AdminCardsTab() {
-  const { data: cards = [], isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: cardKeys.adminList,
     queryFn: () => trpc.cards.adminList.query(),
   });
   // null = first card, 'new' = the add form
   const [picked, setPicked] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
 
   if (isLoading) {
     return (
@@ -28,7 +29,8 @@ export function AdminCardsTab() {
       </div>
     );
   }
-  if (isError) {
+  // Only with nothing to show: a failed refetch must not unmount a half-filled editor
+  if (!data) {
     return (
       <div role="alert" className="flex flex-col items-start gap-3">
         <p className="text-sm text-gph-muted">The cards didn’t load.</p>
@@ -37,10 +39,13 @@ export function AdminCardsTab() {
     );
   }
 
+  const cards = data;
   const adding = picked === 'new';
   const editing = adding ? null : cards.find((c) => c.id === picked) ?? cards[0] ?? null;
 
   function pick(id: string) {
+    if (id === (adding ? 'new' : editing?.id)) return;
+    if (dirty && !window.confirm('Discard your unsaved changes?')) return;
     setSavedId(null);
     setPicked(id);
     // The list and editor stack below lg; bring the editor into view there
@@ -93,9 +98,12 @@ export function AdminCardsTab() {
         </p>
         {(adding || editing) && (
           <AdminCardEditor
-            key={adding ? 'new' : `${editing!.id}:${editing!.updated_at}`}
+            key={adding ? 'new' : editing!.id}
             card={editing}
-            onSaved={(id) => { setPicked(id); setSavedId(id); }}
+            others={cards.filter((c) => c.id !== editing?.id)}
+            onDirtyChange={setDirty}
+            // Another card may have been picked while this one was saving
+            onSaved={(id) => { setPicked((p) => (p === picked ? id : p)); setSavedId(id); }}
             onDiscard={() => setPicked(null)}
           />
         )}

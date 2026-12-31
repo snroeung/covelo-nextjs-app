@@ -157,7 +157,7 @@ phone top-bar menu and the bottom tab bar all read it. "Deals" is the menu name 
 
 ### Cards page (`/cards`, `components/cards/`)
 Card guide backed by the `card_catalog` table (migration 040), edited in Admin → Cards (`AdminCardsTab`).
-- Router `cards`: public `list` (cached a day, busted on save, never returns `updated_by`), admin `adminList` / `upsert`.
+- Router `cards`: public `list` (cached 15 min, busted on save, never returns `updated_by`), admin `adminList` / `upsert`.
 - `id` is a `CardId` when the points engine knows the card. Admins can add others; they show on the page but not in wallets or onboarding.
 - `image_key` is a `CARD_IMAGES` key, null = placeholder. **Nothing on a card may suggest a stored card number.**
 - Desktop: stack + front and back side by side, no animation. Phone: `CardSheet` flips on tap; scroll tucks the

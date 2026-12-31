@@ -12,7 +12,7 @@ const ROW = 'flex min-h-11 items-center justify-between gap-3 border-b border-gp
 
 /** Biggest features, then what is live for the card right now. Same block on the page and in the phone sheet. */
 export function CardDetails({ card, allNames }: { card: CatalogCard; allNames: readonly string[] }) {
-  const { offers, isLoading, isError } = useCardOffers(card);
+  const { offers, isLoading, missing } = useCardOffers(card);
   const { data: tip } = useCardTip(card, allNames);
 
   return (
@@ -21,8 +21,8 @@ export function CardDetails({ card, allNames }: { card: CatalogCard; allNames: r
         <section className="mt-7">
           <h3 className={`${MONO} text-gph-accent-green`}>BIGGEST FEATURES</h3>
           <ul className="mt-2.5 grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(230px,100%),1fr))]">
-            {card.features.map((f) => (
-              <li key={f.title} className="rounded-[10px] border border-gph-line bg-gph-card px-4 py-3.5">
+            {card.features.map((f, i) => (
+              <li key={i} className="rounded-[10px] border border-gph-line bg-gph-card px-4 py-3.5">
                 <div className="text-[15px] font-extrabold tracking-tight text-gph-ink">{f.title}</div>
                 {f.description && <p className="mt-1 text-[13.5px] leading-normal text-gph-muted">{f.description}</p>}
               </li>
@@ -39,9 +39,7 @@ export function CardDetails({ card, allNames }: { card: CatalogCard; allNames: r
             <Shimmer className="h-4 w-3/4" />
             <Shimmer className="h-4 w-1/2" />
           </div>
-        ) : isError ? (
-          <p className="border-b border-gph-line py-3 text-sm text-gph-muted">Offers didn’t load. Try again in a moment.</p>
-        ) : offers.length === 0 ? (
+        ) : offers.length === 0 && !missing ? (
           <p className="border-b border-gph-line py-3 text-sm text-gph-muted">No live offers for this card right now.</p>
         ) : (
           offers.map((o) => (
@@ -50,6 +48,11 @@ export function CardDetails({ card, allNames }: { card: CatalogCard; allNames: r
               <span className="shrink-0 font-mono">{buildStoryCopy(o).value}</span>
             </Link>
           ))
+        )}
+        {!isLoading && missing && (
+          <p className="border-b border-gph-line py-3 text-sm text-gph-muted">
+            {offers.length > 0 ? 'Some offers didn’t load.' : 'Offers didn’t load.'} Try again in a moment.
+          </p>
         )}
         {tip && (
           <Link href={postPath(tip.id)} className={ROW}>

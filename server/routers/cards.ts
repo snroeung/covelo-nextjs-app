@@ -25,7 +25,9 @@ async function cacheSet(key: string, value: unknown, ttl: number): Promise<void>
 
 async function cacheClear(): Promise<void> {
   if (!isEnabled("integration:redis:cards")) return;
-  await redis.del(cacheKeys.cardCatalog()).catch(() => {});
+  await redis.del(cacheKeys.cardCatalog()).catch((err) => {
+    console.error("[cards] cache clear failed; /cards may be stale until the TTL ends", err);
+  });
 }
 
 const feature = z.object({
