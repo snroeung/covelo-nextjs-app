@@ -24,9 +24,12 @@ export function fanProgress(dy: number): number {
   return 1 - (1 - t) ** 2;
 }
 
+/** Less travel than this is a tap with an unsteady finger, not a drag. */
+const DRAG_START_PX = 6;
+
 /** A drag fans the stack only from the very top of the page, and only when it is mostly downward. */
 export function isPullDown(scrollY: number, dx: number, dy: number): boolean {
-  return scrollY <= 0 && dy > 0 && dy > Math.abs(dx);
+  return scrollY <= 0 && dy >= DRAG_START_PX && dy > Math.abs(dx);
 }
 
 // ─── Opening a card ──────────────────────────────────────────────────────────

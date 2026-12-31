@@ -108,7 +108,7 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
 
   return createPortal(
     <div className={`cv-card-sheet fixed inset-0 z-[60] ${closing ? 'is-closing' : ''}`} onKeyDown={onKeyDown}>
-      <div aria-hidden="true" onClick={close} className="cv-card-fade absolute inset-0 bg-black/30 backdrop-blur-sm" />
+      <div aria-hidden="true" onClick={close} className="cv-card-fade absolute inset-0 touch-none bg-black/30 backdrop-blur-sm" />
       <div
         ref={sheetRef}
         role="dialog"

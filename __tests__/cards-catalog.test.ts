@@ -131,6 +131,8 @@ describe('stack gesture', () => {
     expect(isPullDown(-20, 0, 10)).toBe(true);
     expect(isPullDown(40, 0, 10)).toBe(false);
     expect(isPullDown(0, 0, -10)).toBe(false);
+    // A tap that drifts a little must still be a tap
+    expect(isPullDown(0, 0, 3)).toBe(false);
     expect(isPullDown(0, 30, 10)).toBe(false);
   });
 });
