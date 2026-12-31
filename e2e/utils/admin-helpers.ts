@@ -34,6 +34,7 @@ export interface TransferBonusData {
 export interface SpendingBonusData {
   issuer: string;
   merchant: string;
+  category?: 'dining' | 'travel' | 'shopping' | 'groceries';
   multiplier: number;
   bonusType: 'points_multiplier' | 'cash_back_pct' | 'dollar_amount';
   spendingMinimum?: number;
@@ -270,6 +271,7 @@ export async function createSpendingBonus(page: Page, data: SpendingBonusData) {
   await issuerSelect.selectOption(data.issuer);
 
   await page.getByPlaceholder(/Restaurants, Gas Stations/i).fill(data.merchant);
+  if (data.category) await page.getByLabel(/^CATEGORY/).selectOption(data.category);
 
   // Select bonus type before filling the value (type changes the value field's label)
   const bonusTypeSelect = page.locator('select:has(option:text("Points Multiplier"))');

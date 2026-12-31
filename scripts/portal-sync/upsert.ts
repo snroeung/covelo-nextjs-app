@@ -237,6 +237,7 @@ export async function upsertSpendingBonus(
   const { error } = await ctx.supabase.from("spending_bonuses").insert({
     issuer: record.issuer,
     merchant_name: record.merchant_name,
+    category: record.category ?? null,
     bonus_multiplier: record.bonus_multiplier,
     bonus_type: record.bonus_type,
     spending_minimum: record.spending_minimum ?? null,

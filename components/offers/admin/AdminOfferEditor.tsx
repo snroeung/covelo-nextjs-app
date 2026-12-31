@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { trpc } from '@/lib/trpc-client';
 import { CARD_NAMES, ISSUER_CARDS, type CardId, type PortalId } from '@/lib/points/types';
 import { PARTNER_IMAGES } from '@/lib/partnerImages';
-import type { Issuer, TransferBonus, SpendingBonus } from '@/lib/types/offers';
+import { OFFER_CATEGORIES, OFFER_CATEGORY_LABELS, type Issuer, type OfferCategory, type TransferBonus, type SpendingBonus } from '@/lib/types/offers';
 import { OFFER_TAGS, prefillFromMemberOffer } from '@/lib/board/memberOffer';
 import { TopicMultiSelect } from './TopicMultiSelect';
 import { issuersForPartner, partnerLabel, partnersForIssuer, soleIssuer } from '@/lib/points/partnerOptions';
@@ -56,6 +56,7 @@ interface TransferForm {
 interface SpendingForm {
   issuer:           Issuer | '';
   merchant_name:    string;
+  category:         OfferCategory | '';
   bonus_multiplier: string;
   bonus_type:       'points_multiplier' | 'cash_back_pct' | 'dollar_amount';
   spending_minimum: string;
@@ -153,6 +154,7 @@ export function AdminOfferEditor({ initial, fromPost, onSave, onCancel, isDark }
   const [spending, setSpending] = useState<SpendingForm>({
     issuer:           initS?.issuer                  ?? '',
     merchant_name:    initS?.merchant_name           ?? '',
+    category:         initS?.category                ?? '',
     bonus_multiplier: initS?.bonus_multiplier?.toString() ?? '',
     bonus_type:       initS?.bonus_type              ?? 'points_multiplier',
     spending_minimum: initS?.spending_minimum?.toString() ?? '',
@@ -252,6 +254,7 @@ export function AdminOfferEditor({ initial, fromPost, onSave, onCancel, isDark }
     return {
       issuer:           spending.issuer as Issuer,
       merchant_name:    spending.merchant_name,
+      category:         spending.category || null,
       bonus_multiplier: parseFloat(spending.bonus_multiplier),
       bonus_type:       spending.bonus_type,
       spending_minimum: spending.spending_minimum ? parseFloat(spending.spending_minimum) : null,
@@ -325,6 +328,7 @@ export function AdminOfferEditor({ initial, fromPost, onSave, onCancel, isDark }
       id:               (initS as SpendingBonus).id,
       issuer:           spending.issuer as Issuer,
       merchant_name:    spending.merchant_name,
+      category:         spending.category || null,
       bonus_multiplier: parseFloat(spending.bonus_multiplier),
       bonus_type:       spending.bonus_type,
       spending_minimum: spending.spending_minimum ? parseFloat(spending.spending_minimum) : null,
@@ -815,13 +819,25 @@ export function AdminOfferEditor({ initial, fromPost, onSave, onCancel, isDark }
                     </select>
                   </div>
                   <div>
-                    <label className={`block mb-1.5 ${lCls}`}>MERCHANT / CATEGORY</label>
+                    <label className={`block mb-1.5 ${lCls}`}>MERCHANT</label>
                     <input
                       className={iCls}
                       value={spending.merchant_name}
                       onChange={(e) => setS('merchant_name', e.target.value)}
                       placeholder="e.g. Restaurants, Gas Stations, Amazon"
                     />
+                  </div>
+                  <div className={adminOnly}>
+                    <label htmlFor="offer-category" className={`block mb-1.5 ${lCls}`}>CATEGORY <span className={muted}>— groups this offer on the Cards page</span></label>
+                    <select
+                      id="offer-category"
+                      className={iCls}
+                      value={spending.category}
+                      onChange={(e) => setS('category', e.target.value as SpendingForm['category'])}
+                    >
+                      <option value="">Other</option>
+                      {OFFER_CATEGORIES.map((c) => <option key={c} value={c}>{OFFER_CATEGORY_LABELS[c]}</option>)}
+                    </select>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

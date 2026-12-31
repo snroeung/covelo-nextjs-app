@@ -2,6 +2,15 @@ import type { SyncSource, SyncStatus } from '@/lib/types/portalData';
 
 export type Issuer = 'chase' | 'amex' | 'c1' | 'bilt' | 'citi';
 export type BonusType = 'points_multiplier' | 'cash_back_pct' | 'dollar_amount';
+/** What a spending offer is for (migration 041). Same list as the column's CHECK. */
+export const OFFER_CATEGORIES = ['dining', 'travel', 'shopping', 'groceries'] as const;
+export type OfferCategory = (typeof OFFER_CATEGORIES)[number];
+export const OFFER_CATEGORY_LABELS: Record<OfferCategory, string> = {
+  dining: 'Dining',
+  travel: 'Travel',
+  shopping: 'Shopping',
+  groceries: 'Groceries',
+};
 export type AdSlot = 'hero' | 'grid_inline' | 'below_grid' | 'sidebar'
   | 'flights_inline' | 'hotels_inline' | 'trip_strip';
 
@@ -41,6 +50,8 @@ export interface SpendingBonus {
   id: string;
   issuer: Issuer;
   merchant_name: string;
+  /** null = none of the categories, shown under "Other" */
+  category: OfferCategory | null;
   bonus_multiplier: number;
   bonus_type: BonusType;
   spending_minimum: number | null;

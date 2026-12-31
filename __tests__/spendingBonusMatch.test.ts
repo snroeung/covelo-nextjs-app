@@ -9,7 +9,7 @@ function makeBonus(overrides: Partial<SpendingBonus> = {}): SpendingBonus {
     id: '00000000-0000-0000-0000-000000000001',
     issuer: 'chase',
     merchant_name: 'United Airlines',
-    bonus_multiplier: 5,
+    category: null, bonus_multiplier: 5,
     bonus_type: 'points_multiplier',
     spending_minimum: null,
     minimum_nights: null,
