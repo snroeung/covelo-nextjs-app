@@ -9,6 +9,7 @@ import { NavBar } from '@/components/layout/NavBar';
 import { AdminOffersTable, offerStatus } from '@/components/offers/admin/AdminOffersTable';
 import { AdminAdsTable, adStatus } from '@/components/offers/admin/AdminAdsTable';
 import { AdminAdEditor } from '@/components/offers/admin/AdminAdEditor';
+import { AdminCardsTab } from '@/components/offers/admin/AdminCardsTab';
 import { AdminOfferEditor } from '@/components/offers/admin/AdminOfferEditor';
 import { PendingReviewTable } from '@/components/offers/admin/PendingReviewTable';
 import { SyncRunsLog } from '@/components/offers/admin/SyncRunsLog';
@@ -24,7 +25,7 @@ import { trpc } from '@/lib/trpc-client';
 import type { SponsoredAd, TransferBonus, SpendingBonus } from '@/lib/types/offers';
 import { isBoardPendingTable, type TransferPartnerRow, type TravelCollection, type PointsValuation, type PendingReviewRow } from '@/lib/types/portalData';
 
-type Tab = 'offers' | 'ads' | 'pending' | 'partners' | 'collections' | 'valuations';
+type Tab = 'offers' | 'ads' | 'pending' | 'partners' | 'collections' | 'valuations' | 'cards';
 
 const SECTION_TABS: { key: Tab; label: string }[] = [
   { key: 'offers', label: 'Offers' },
@@ -32,6 +33,7 @@ const SECTION_TABS: { key: Tab; label: string }[] = [
   { key: 'partners', label: 'Transfer partners' },
   { key: 'collections', label: 'Travel collections' },
   { key: 'valuations', label: 'Points valuations' },
+  { key: 'cards', label: 'Cards' },
   { key: 'pending', label: 'Pending review' },
 ];
 type OfferTypeFilter = 'all' | 'transfer' | 'spending';
@@ -555,6 +557,8 @@ export function OffersAdminShell() {
             )}
           </>
         )}
+
+        {tab === 'cards' && <AdminCardsTab />}
 
         {tab === 'valuations' && (
           <>

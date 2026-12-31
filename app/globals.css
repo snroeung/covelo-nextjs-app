@@ -508,3 +508,44 @@ body {
   .cv-hot, .cv-pop, .cv-drop, .cv-nav-in { animation: none; }
   .cv-stage [style*="transition"] { transition: none !important; }
 }
+
+/* ── Card guide (/cards) ──────────────────────────────────────────────────────
+   Phone stack: every card is sticky a strip lower than the last, so page scroll tucks
+   them in at the top. `--fan` (0–1, set by hooks/usePullToFan) spreads them on a pull. */
+.cv-card-stack { --fan: 0; }
+.cv-card-stack > li {
+  position: sticky;
+  top: var(--tuck);
+  transform: translateY(calc(var(--fan) * var(--spread)));
+  transition: transform .35s cubic-bezier(.3, .7, .3, 1);
+}
+/* A card is width / 1.586 tall; pull each one up until only the peek of the last shows. */
+.cv-card-stack { container-type: inline-size; }
+.cv-card-stack > li + li { margin-top: calc(var(--peek) - 100cqw / 1.586); }
+.cv-card-stack.is-pulling > li { transition: none; }
+
+.cv-card-flip { transform-style: preserve-3d; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.cv-card-flip.is-flipped { transform: rotateY(180deg); }
+.cv-card-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.cv-card-pop { animation: cv-card-pop .38s cubic-bezier(.2, .8, .2, 1); }
+.cv-card-fade { animation: cv-card-fade .25s ease-out; }
+@keyframes cv-card-pop { from { transform: translateY(80px) scale(.92); opacity: .3; } }
+@keyframes cv-card-fade { from { opacity: 0; } }
+
+/* Loading: outlines dealt into the stack one after another */
+.cv-deal { opacity: 0; animation: cv-deal 4.8s infinite; animation-delay: calc(var(--i) * .15s); }
+.cv-deal + .cv-deal { margin-top: calc(60px - (100vw - 32px) / 1.586); }
+@media (min-width: 768px) { .cv-deal + .cv-deal { margin-top: -150px; } }
+@keyframes cv-deal {
+  0% { opacity: 0; transform: translateY(48px); }
+  10% { opacity: 1; transform: none; }
+  92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-card-stack > li { position: static; transition: none; }
+  .cv-card-flip { transition: none; }
+  .cv-card-pop, .cv-card-fade, .cv-deal { animation: none; }
+  .cv-deal { opacity: 1; }
+}

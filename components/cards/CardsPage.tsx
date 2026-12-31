@@ -1,0 +1,106 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { CardBack, CardFront } from '@/components/cards/CardFaces';
+import { CardDetails } from '@/components/cards/CardDetails';
+import { CardSheet } from '@/components/cards/CardSheet';
+import { CardsLoading } from '@/components/cards/CardsLoading';
+import { DesktopCardStack, MobileCardStack } from '@/components/cards/CardStacks';
+import { btn } from '@/components/ui/button';
+import { useSelectedCards } from '@/contexts/SelectedCardsContext';
+import { useCardCatalog } from '@/hooks/useCardCatalog';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { cardsInWallet } from '@/lib/cards/catalog';
+import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
+
+const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-muted';
+
+export function CardsPage() {
+  const { data, isLoading, isError, isFetching, refetch } = useCardCatalog();
+  const { selectedCards } = useSelectedCards();
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [mineOnly, setMineOnly] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const all = useMemo(() => data ?? [], [data]);
+  const allNames = useMemo(() => all.map((c) => c.name), [all]);
+  const cards = mineOnly ? cardsInWallet(all, selectedCards) : all;
+  // The picked card may be filtered out by "My cards only"
+  const selected = cards.find((c) => c.id === selectedId) ?? cards[0];
+  const open = cards.find((c) => c.id === openId);
+
+  return (
+    <div className="mx-auto w-full max-w-[1180px] px-4 pt-5 pb-12 md:px-6 md:pt-8">
+      <div className="flex items-end justify-between gap-4 md:border-b-2 md:border-gph-ink md:pb-4">
+        <div>
+          <p className={MONO}>DISCOVER · CARD GUIDE</p>
+          <h1 className="mt-1.5 text-[34px] font-extrabold leading-none tracking-[-0.035em] text-gph-ink md:mt-2 md:text-5xl">Cards</h1>
+          <p className="mt-2.5 hidden text-[15px] text-gph-muted md:block">Pick a card to see its biggest features.</p>
+        </div>
+        <label className="hidden min-h-11 cursor-pointer items-center gap-2 text-[13px] font-semibold text-gph-ink md:flex">
+          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="h-[18px] w-[18px] accent-cv-green-800" />
+          My cards only
+        </label>
+        <button
+          type="button"
+          aria-pressed={mineOnly}
+          onClick={() => setMineOnly((m) => !m)}
+          className={`min-h-11 rounded-full border px-4 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-gph-ink md:hidden ${
+            mineOnly ? 'border-gph-ink bg-gph-ink text-gph-card' : 'border-gph-line bg-gph-card text-gph-ink'
+          }`}
+        >
+          My cards
+        </button>
+      </div>
+      <p className="mt-2.5 text-sm leading-normal text-gph-muted md:hidden">Tap a card to flip it over and see its biggest features.</p>
+
+      <div className="mt-4.5 md:mt-7">
+        {isLoading ? (
+          <CardsLoading />
+        ) : isError ? (
+          <div role="alert" className="flex flex-col items-start gap-3 py-6">
+            <p className="text-sm text-gph-muted">The cards didn’t load. Check your connection and try again.</p>
+            <button type="button" className={btn('secondary')} disabled={isFetching} onClick={() => refetch()}>
+              {isFetching ? 'Trying again…' : 'Try again'}
+            </button>
+          </div>
+        ) : !selected ? (
+          <p className="py-6 text-sm text-gph-muted">
+            {mineOnly && all.length > 0 ? (
+              <>None of the cards here are in your wallet yet. <Link href="/settings" className={btn('link')}>Add your cards</Link></>
+            ) : 'No cards to show yet.'}
+          </p>
+        ) : (
+          <>
+            <div className="md:hidden">
+              <MobileCardStack cards={cards} onOpen={setOpenId} />
+            </div>
+            <div className="hidden items-start gap-10 md:flex">
+              <DesktopCardStack cards={cards} selectedId={selected.id} onSelect={setSelectedId} />
+              {/* Sticky: the stack is taller than most screens, so a card picked low down still shows its details */}
+              <article aria-labelledby="card-name" className="sticky top-6 min-w-0 flex-1">
+                <p className={`${MONO} uppercase`}>{ISSUER_LABELS[selected.issuer]}</p>
+                <h2 id="card-name" className="mt-1.5 text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-gph-ink">{selected.name}</h2>
+                <div className="mt-4.5 flex flex-wrap gap-5">
+                  <div className="w-[340px] max-w-full">
+                    <p className={`mb-2 ${MONO}`}>FRONT</p>
+                    <CardFront card={selected} sizes="340px" />
+                  </div>
+                  <div className="w-[340px] max-w-full">
+                    <p className={`mb-2 ${MONO}`}>BACK</p>
+                    <CardBack card={selected} />
+                  </div>
+                </div>
+                <CardDetails card={selected} allNames={allNames} />
+              </article>
+            </div>
+          </>
+        )}
+      </div>
+
+      {open && !isDesktop && <CardSheet key={open.id} card={open} allNames={allNames} onClose={() => setOpenId(null)} />}
+    </div>
+  );
+}

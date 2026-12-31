@@ -7,46 +7,25 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import type { CardId } from '@/lib/points/types';
+import { useCardCatalog } from '@/hooks/useCardCatalog';
+import { onboardingCards } from '@/lib/cards/catalog';
+import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
+import type { CardId, PortalId } from '@/lib/points/types';
 import { CARD_IMAGES } from '@/lib/cardImages';
 import { signedInHome } from '@/lib/landing';
 
 type Step = 'cards' | 'username';
 
-interface OnboardingCard {
-  id: CardId;
-  issuer: string;
-  name: string;
-  annualFee: number;
-}
-
-const ONBOARDING_CARDS: OnboardingCard[] = [
-  { id: 'chase_reserve',           issuer: 'Chase',       name: 'Sapphire Reserve',   annualFee: 550 },
-  { id: 'chase_preferred',         issuer: 'Chase',       name: 'Sapphire Preferred', annualFee: 95 },
-  { id: 'chase_freedom_unlimited', issuer: 'Chase',       name: 'Freedom Unlimited',  annualFee: 0 },
-  { id: 'c1_venture_x',            issuer: 'Capital One', name: 'Venture X',          annualFee: 395 },
-  { id: 'c1_venture',              issuer: 'Capital One', name: 'Venture',            annualFee: 95 },
-  { id: 'c1_savor',                issuer: 'Capital One', name: 'Savor',              annualFee: 0 },
-  { id: 'amex_platinum',           issuer: 'American Express',        name: 'Platinum',           annualFee: 695 },
-  { id: 'amex_gold',               issuer: 'American Express',        name: 'Gold',               annualFee: 325 },
-  { id: 'amex_green',              issuer: 'American Express',        name: 'Green',              annualFee: 150 },
-  { id: 'bilt_blue',               issuer: 'Bilt',        name: 'Blue',               annualFee: 0 },
-  { id: 'bilt_obsidian',           issuer: 'Bilt',        name: 'Obsidian',           annualFee: 95 },
-  { id: 'bilt_palladium',          issuer: 'Bilt',        name: 'Palladium',          annualFee: 495 },
-  { id: 'citi_strata_premier',     issuer: 'Citi',        name: 'Strata Premier',     annualFee: 95 },
-  { id: 'citi_strata_elite',       issuer: 'Citi',        name: 'Strata Elite',       annualFee: 595 },
-];
-
 // Placeholder tones for cards whose image isn't in CARD_IMAGES yet
-const ISSUER_PLACEHOLDER: Record<string, string> = {
-  'Chase':            'from-blue-900 to-blue-700',
-  'Capital One':      'from-slate-800 to-slate-600',
-  'American Express': 'from-emerald-900 to-emerald-700',
-  'Bilt':             'from-zinc-900 to-zinc-700',
-  'Citi':             'from-indigo-900 to-indigo-700',
+const ISSUER_PLACEHOLDER: Record<PortalId, string> = {
+  chase: 'from-blue-900 to-blue-700',
+  c1:    'from-slate-800 to-slate-600',
+  amex:  'from-emerald-900 to-emerald-700',
+  bilt:  'from-zinc-900 to-zinc-700',
+  citi:  'from-indigo-900 to-indigo-700',
 };
 
-const ISSUERS = ['All', 'Chase', 'Capital One', 'American Express', 'Bilt', 'Citi'] as const;
+const ISSUERS = ['all', 'chase', 'c1', 'amex', 'bilt', 'citi'] as const;
 type Issuer = typeof ISSUERS[number];
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
@@ -65,9 +44,12 @@ function OnboardingForm() {
   const verified         = searchParams.get('verified') === '1';
   const { user, profile, loading, completeOnboarding } = useAuth();
   const { isDark }       = useTheme();
+  // Names and fees come from the card catalog; the picker works without it, minus the fee line
+  const { data: catalog } = useCardCatalog();
+  const cards            = onboardingCards(catalog);
 
   const [step, setStep]               = useState<Step>('cards');
-  const [activeIssuer, setActiveIssuer] = useState<Issuer>('All');
+  const [activeIssuer, setActiveIssuer] = useState<Issuer>('all');
   const [selectedCards, setSelectedCards] = useState<CardId[]>([]);
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername]       = useState('');
@@ -98,7 +80,7 @@ function OnboardingForm() {
     ? 'bg-gph-dark-bg border-gph-dark-line text-white placeholder-gph-dark-muted focus:border-blue-500'
     : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400 focus:border-gray-900';
 
-  const validSelectedCount = ONBOARDING_CARDS.filter(c => selectedCards.includes(c.id)).length;
+  const validSelectedCount = cards.filter(c => selectedCards.includes(c.id)).length;
 
   function toggleCard(id: CardId) {
     setSelectedCards(prev =>
@@ -117,7 +99,7 @@ function OnboardingForm() {
     if (err) { setUsernameError(err); return; }
     setSaving(true);
     try {
-      const validIds = new Set(ONBOARDING_CARDS.map(c => c.id));
+      const validIds = new Set(cards.map(c => c.id));
       const sanitized = selectedCards.filter(id => validIds.has(id));
       await completeOnboarding(sanitized, username.trim(), displayName.trim() || username.trim());
       router.push(signedInHome());
@@ -174,9 +156,9 @@ function OnboardingForm() {
           <div className="flex gap-2 overflow-x-auto pb-1 mb-5 scrollbar-none">
             {ISSUERS.map((issuer) => {
               const active = activeIssuer === issuer;
-              const issuerCount = issuer === 'All'
+              const issuerCount = issuer === 'all'
                 ? validSelectedCount
-                : ONBOARDING_CARDS.filter(c => c.issuer === issuer && selectedCards.includes(c.id)).length;
+                : cards.filter(c => c.issuer === issuer && selectedCards.includes(c.id)).length;
               return (
                 <button
                   key={issuer}
@@ -191,7 +173,7 @@ function OnboardingForm() {
                         : 'bg-white border border-gray-200 text-gray-500 hover:text-gray-900',
                   ].join(' ')}
                 >
-                  {issuer}
+                  {issuer === 'all' ? 'All' : ISSUER_LABELS[issuer]}
                   {issuerCount > 0 && (
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none ${
                       active ? 'bg-lime-500 text-white' : 'bg-lime-500 text-white'
@@ -205,11 +187,11 @@ function OnboardingForm() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-8">
-            {ONBOARDING_CARDS.filter(c => activeIssuer === 'All' || c.issuer === activeIssuer).map((card, i) => {
+            {cards.filter(c => activeIssuer === 'all' || c.issuer === activeIssuer).map((card) => {
               const selected = selectedCards.includes(card.id);
               return (
                 <button
-                  key={`${card.issuer}-${card.name}-${i}`}
+                  key={card.id}
                   type="button"
                   onClick={() => toggleCard(card.id)}
                   className={[
@@ -226,17 +208,17 @@ function OnboardingForm() {
                     {CARD_IMAGES[card.id] ? (
                       <Image
                         src={CARD_IMAGES[card.id]!}
-                        alt={`${card.issuer} ${card.name}`}
+                        alt={`${ISSUER_LABELS[card.issuer]} ${card.name}`}
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className="object-cover"
                       />
                     ) : (
                       <div
-                        className={`absolute inset-0 flex items-end p-3 bg-linear-to-br ${ISSUER_PLACEHOLDER[card.issuer] ?? 'from-gray-800 to-gray-600'}`}
+                        className={`absolute inset-0 flex items-end p-3 bg-linear-to-br ${ISSUER_PLACEHOLDER[card.issuer]}`}
                       >
                         <span className="text-white text-xs font-bold leading-tight">
-                          {card.issuer} {card.name}
+                          {ISSUER_LABELS[card.issuer]} {card.name}
                         </span>
                       </div>
                     )}
@@ -251,8 +233,9 @@ function OnboardingForm() {
                     <span className={`text-xs font-semibold leading-snug ${textPrimary}`}>
                       {card.name}
                     </span>
-                    <span className={`text-[10px] font-medium ${textMuted}`}>
-                      {card.annualFee === 0 ? 'No annual fee' : `$${card.annualFee}/yr`}
+                    {/* The line keeps its height while the fee loads, so the grid doesn't jump */}
+                    <span className={`min-h-[15px] text-[10px] font-medium ${textMuted}`}>
+                      {card.annualFee === undefined ? '' : card.annualFee === 0 ? 'No annual fee' : `$${card.annualFee}/yr`}
                     </span>
                   </div>
 
