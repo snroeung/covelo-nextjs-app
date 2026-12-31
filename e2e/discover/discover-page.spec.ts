@@ -53,35 +53,41 @@ test.describe('Discover page — general', () => {
     await expect(popup).toHaveURL(/\/offers/);
   });
 
-  test('34. Discover link on the homepage navigates to /discover', async ({ page }) => {
-    await page.goto('/');
+  test('34. Discover menu lists Deals, The board and Cards, and the badge names the current section', async ({ page }) => {
+    await page.goto('/discover');
+    const nav = page.getByRole('navigation');
+    const discover = nav.getByRole('link', { name: /^discover/i });
+    await expect(discover).toHaveText('DiscoverHome');
 
-    await page.getByRole('link', { name: /discover/i }).click();
-    await expect(page).toHaveURL(/\/discover/);
+    await discover.hover();
+    const items = nav.getByRole('link').filter({ hasText: /Every active offer|Community offers and tips|Facts and tips/ });
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toHaveAttribute('href', '/offers');
+    await expect(items.nth(1)).toHaveAttribute('href', '/discover/board');
+    await expect(items.nth(2)).toHaveAttribute('href', '/cards');
+
+    await items.nth(0).click();
+    await expect(page).toHaveURL(/\/offers$/);
+    await expect(discover).toHaveText('DiscoverDeals');
+    // "Deals" is the menu's name for it only
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('All offers');
   });
 
-  test('34b. Discover dropdown lists only "The board" and "All offers"', async ({ page }) => {
-    // The homepage's own "Discover" link is a plain dashboard promo card with
-    // no NavBar — use a page that renders NavBar (and its dropdown) instead.
-    await page.goto('/discover');
+  test('34b. Discover menu works from the keyboard; the word itself goes home', async ({ page }) => {
+    await page.goto('/cards');
+    const nav = page.getByRole('navigation');
+    const toggle = nav.getByRole('button', { name: 'Discover menu' });
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const board = nav.getByRole('link', { name: /The board/ });
+    await expect(board).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(board).toBeHidden();
+    await expect(toggle).toBeFocused();
 
-    // On /discover the nav link carries a "Home" badge, so its name is "Discover Home"
-    await page.getByRole('link', { name: /^discover/i }).first().hover();
-
-    // The dropdown's "All offers" link is identified by its description
-    // line, since the masthead's "See all offers · N" link also matches a
-    // loose "all offers" name search on this page.
-    const allOffersItem = page.getByRole('link').filter({ hasText: 'Every active offer' });
-
-    // "The board" is a real link now, found by its description line
-    const boardItem = page.getByRole('link').filter({ hasText: 'Community offers and tips' });
-    await expect(boardItem).toBeVisible();
-    await expect(boardItem).toHaveAttribute('href', '/discover/board');
-    await expect(allOffersItem).toBeVisible();
-    await expect(page.getByText(/^front page$/i)).toHaveCount(0);
-
-    await allOffersItem.click();
-    await expect(page).toHaveURL(/\/offers/);
+    await nav.getByRole('link', { name: /^discover/i }).click();
+    await expect(page).toHaveURL(/\/discover$/);
   });
 
   test('35. board promo is visible on /discover', async ({ page }) => {

@@ -33,7 +33,7 @@ export const tabBar = (page: Page) => page.getByTestId('mobile-tab-bar');
  * Next.js dev-mode badge, which floats over the bottom-left corner (the Search
  * tab) and only exists under `next dev`.
  */
-export async function goToTab(page: Page, name: 'Search' | 'Offers' | 'Board' | 'You') {
+export async function goToTab(page: Page, name: 'Search' | 'Discover' | 'Board' | 'You') {
   const link = tabBar(page).getByRole('link', { name });
   await link.focus();
   await page.keyboard.press('Enter');

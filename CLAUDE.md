@@ -149,6 +149,21 @@ Sidebar card selector with:
 - **No review score** — reviews appear only in `HotelDetailModal` (see Hotel reviews below)
 - Clicking the photo or the name opens `HotelDetailModal`
 
+### Discover sections (`components/layout/DiscoverMenu.tsx`)
+`/` is the marketing homepage for signed-out visitors; signed-in users are sent on to `signedInHome()`, which is
+`/discover`. Discover, Deals (`/offers`), The board (`/discover/board`) and Cards
+(`/cards`) are one list, `DISCOVER_SECTIONS` in `lib/discover/sections.ts`; the desktop dropdown, its badge, the
+phone top-bar menu and the bottom tab bar all read it. "Deals" is the menu name only; that page's heading stays "All offers".
+
+### Cards page (`/cards`, `components/cards/`)
+Card guide backed by the `card_catalog` table (migration 040), edited in Admin → Cards (`AdminCardsTab`).
+- Router `cards`: public `list` (cached a day, busted on save, never returns `updated_by`), admin `adminList` / `upsert`.
+- `id` is a `CardId` when the points engine knows the card. Admins can add others; they show on the page but not in wallets or onboarding.
+- `image_key` is a `CARD_IMAGES` key, null = placeholder. **Nothing on a card may suggest a stored card number.**
+- Desktop: stack + front and back side by side, no animation. Phone: `CardSheet` flips on tap; scroll tucks the
+  stack (CSS sticky), pull-down fans it (`hooks/usePullToFan.ts`). All motion is off under reduced motion.
+- Onboarding's picker (`onboardingCards()`) takes names and fees from the same table and still works without it.
+
 ### Hotel reviews (`components/hotels/GoogleReviews.tsx`)
 Reviews come **only from Google Places (New)** — Duffel's `review_score` / `review_count` /
 `accommodation.reviews` are unattributed and not used anywhere. Flow: `places.hotelReviews`
