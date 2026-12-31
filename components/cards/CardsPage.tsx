@@ -2,11 +2,10 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CardBack, CardFront } from '@/components/cards/CardFaces';
-import { CardDetails } from '@/components/cards/CardDetails';
 import { CardSheet } from '@/components/cards/CardSheet';
 import { CardsLoading } from '@/components/cards/CardsLoading';
-import { DesktopCardStack, MobileCardStack } from '@/components/cards/CardStacks';
+import { MobileCardStack } from '@/components/cards/CardStacks';
+import { DesktopCards } from '@/components/cards/DesktopCards';
 import { btn } from '@/components/ui/button';
 import { CardSelector } from '@/components/wallet/CardSelector';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,9 +14,6 @@ import { useCardCatalog } from '@/hooks/useCardCatalog';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cardsInWallet } from '@/lib/cards/catalog';
 import type { CardSlot } from '@/lib/cards/stackGesture';
-import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
-
-const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-muted';
 
 export function CardsPage() {
   const { data, isError, isFetching, isPaused, refetch } = useCardCatalog();
@@ -28,15 +24,12 @@ export function CardsPage() {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [mineOnly, setMineOnly] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ id: string; slot: CardSlot } | null>(null);
   const [closing, setClosing] = useState(false);
 
   const all = useMemo(() => data ?? [], [data]);
   const allNames = useMemo(() => all.map((c) => c.name), [all]);
   const cards = mineOnly ? cardsInWallet(all, selectedCards) : all;
-  // The picked card may be filtered out by "My cards only"
-  const selected = cards.find((c) => c.id === selectedId) ?? cards[0];
   const open = cards.find((c) => c.id === opened?.id);
   // Its sheet is gone (wider screen, card filtered out), so it must not come back on its own
   if (opened && (isDesktop || !open)) {
@@ -52,12 +45,15 @@ export function CardsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 pt-5 pb-12 md:px-6 md:pt-8">
+    <div
+      // Covered by the open card, so out of reach too
+      inert={!!open && !isDesktop}
+      className="mx-auto w-full max-w-[1180px] px-4 pt-5 pb-12 md:px-6 md:pt-8"
+    >
       <div className="flex items-end justify-between gap-4 md:border-b-2 md:border-gph-ink md:pb-4">
         <div>
-          <p className={MONO}>DISCOVER · CARD GUIDE</p>
-          <h1 className="mt-1.5 text-[34px] font-extrabold leading-none tracking-[-0.035em] text-gph-ink md:mt-2 md:text-5xl">Cards</h1>
-          <p className="mt-2.5 hidden text-[15px] text-gph-muted md:block">Pick a card to see its biggest features.</p>
+          <h1 className="text-[34px] font-extrabold leading-none tracking-[-0.035em] text-gph-ink md:text-5xl">Cards</h1>
+          <p className="mt-2.5 hidden text-[15px] text-gph-muted md:block">Click any card to see its details.</p>
         </div>
         <label className="hidden min-h-11 cursor-pointer items-center gap-2 text-[13px] font-semibold text-gph-ink md:flex">
           <input type="checkbox" checked={mineOnly} onChange={(e) => showMine(e.target.checked)} className="h-[18px] w-[18px] accent-cv-green-800" />
@@ -74,7 +70,7 @@ export function CardsPage() {
           My cards
         </button>
       </div>
-      <p className="mt-2.5 text-sm leading-normal text-gph-muted md:hidden">Tap a card to flip it over and see its biggest features.</p>
+      <p className="mt-2.5 text-sm leading-normal text-gph-muted md:hidden">Tap a card to pull it out.</p>
 
       <div className="mt-4.5 md:mt-7">
         {picking ? (
@@ -96,7 +92,7 @@ export function CardsPage() {
               {isFetching ? 'Trying again…' : 'Try again'}
             </button>
           </div>
-        ) : !selected ? (
+        ) : cards.length === 0 ? (
           <p className="py-6 text-sm text-gph-muted">
             {mineOnly && all.length > 0 && !walletReady ? 'Your wallet hasn’t loaded yet.' : mineOnly && all.length > 0 ? (
               <>None of the cards here are in your wallet yet. <button type="button" onClick={() => setPicking(true)} className={btn('link')}>Add your cards</button></>
@@ -113,25 +109,7 @@ export function CardsPage() {
                 onOpen={(id, slot) => { if (!opened) setOpened({ id, slot }); }}
               />
             </div>
-            <div className="hidden items-start gap-10 md:flex">
-              <DesktopCardStack cards={cards} selectedId={selected.id} onSelect={setSelectedId} />
-              {/* Sticky: the stack is taller than most screens, so a card picked low down still shows its details */}
-              <article aria-labelledby="card-name" className="sticky top-6 min-w-0 flex-1">
-                <p className={`${MONO} uppercase`}>{ISSUER_LABELS[selected.issuer]}</p>
-                <h2 id="card-name" className="mt-1.5 text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-gph-ink">{selected.name}</h2>
-                <div className="mt-4.5 flex flex-wrap gap-5">
-                  <div className="w-[340px] max-w-full">
-                    <p className={`mb-2 ${MONO}`}>FRONT</p>
-                    <CardFront card={selected} sizes="340px" />
-                  </div>
-                  <div className="w-[340px] max-w-full">
-                    <p className={`mb-2 ${MONO}`}>BACK</p>
-                    <CardBack card={selected} />
-                  </div>
-                </div>
-                <CardDetails card={selected} allNames={allNames} />
-              </article>
-            </div>
+            <div className="hidden md:block"><DesktopCards cards={cards} allNames={allNames} /></div>
           </>
         )}
       </div>
@@ -141,7 +119,7 @@ export function CardsPage() {
           key={open.id}
           card={open}
           slot={opened.slot}
-          pile={cards.filter((c) => c.id !== open.id).slice(0, 3)}
+          pile={cards.filter((c) => c.id !== open.id)}
           allNames={allNames}
           onClosing={onClosing}
           onClose={onClose}

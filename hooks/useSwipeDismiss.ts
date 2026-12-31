@@ -5,7 +5,7 @@ import { isPullDown, shouldDismiss } from '@/lib/cards/stackGesture';
 
 /**
  * Swiping a sheet down from the top of its content drags it along; past the threshold it is
- * dismissed, short of it the sheet settles back. Moves the element directly, no re-renders.
+ * dismissed, short of it the sheet settles back. Touches inside `data-no-swipe` are left alone. Moves the element directly, no re-renders.
  */
 export function useSwipeDismiss(
   sheetRef: RefObject<HTMLElement | null>,
@@ -25,7 +25,8 @@ export function useSwipeDismiss(
       sheet!.style.transform = '';
     }
     function onStart(e: TouchEvent) {
-      start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+      const own = e.touches.length === 1 && !(e.target as Element).closest('[data-no-swipe]');
+      start = own ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
       if (!start && dragging) { dragging = false; settle(); }
     }
     function onMove(e: TouchEvent) {

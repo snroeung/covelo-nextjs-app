@@ -518,6 +518,7 @@ body {
   top: var(--tuck);
   transform: translateY(calc(var(--fan) * var(--spread)));
   transition: transform .35s cubic-bezier(.3, .7, .3, 1);
+  --card-shadow: 0 -2px 10px rgba(0, 0, 0, .18);
 }
 /* A card is width / 1.586 tall; pull each one up until only the peek of the last shows. */
 .cv-card-stack { container-type: inline-size; }
@@ -533,16 +534,76 @@ body {
 .cv-card-fade { animation: cv-card-fade .3s ease-out; }
 .cv-card-rise { animation: cv-card-rise .4s .12s cubic-bezier(.2, .8, .2, 1) backwards; }
 .cv-card-pile { animation: cv-card-pile .5s cubic-bezier(.3, .9, .25, 1); }
-.cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile) { animation: cv-card-out .26s ease-out forwards; }
+.cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-sheet-panel) { animation: cv-card-out .26s ease-out forwards; }
 @keyframes cv-card-rise { from { transform: translateY(28px); opacity: 0; } }
 @keyframes cv-card-pile { from { transform: translateY(100%); } }
 @keyframes cv-card-out { to { opacity: 0; } }
 @keyframes cv-card-fade { from { opacity: 0; } }
 
+/* The open card on a phone (CardSheet). --w/--h: the card, smaller where the screen is short. */
+.cv-sheet-body { position: relative; height: 100%; min-height: 480px; overflow: hidden; container-type: size; }
+.cv-sheet-body > * {
+  --w: min(100cqw - 32px, 420px, (100cqh - 260px) * 1.586);
+  --h: calc(var(--w) / 1.586);
+}
+.cv-sheet-card { position: absolute; top: 68px; left: calc(50% - var(--w) / 2); width: var(--w); }
+.cv-sheet-brief { position: absolute; top: calc(86px + var(--h)); left: 16px; right: 16px; }
+.cv-sheet-pile {
+  position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden;
+  top: max(100cqh - 250px, var(--h) + 190px); transition: top .4s cubic-bezier(.3, .9, .25, 1);
+  --step: 17px; --card-shadow: 0 -2px 10px rgba(0, 0, 0, .18);
+}
+.cv-sheet-pile > span {
+  position: absolute; left: calc(50% - var(--w) / 2); width: var(--w);
+  top: calc(10px + var(--i) * var(--step)); transition: top .4s cubic-bezier(.3, .9, .25, 1);
+}
+.cv-sheet-pile.is-low { top: calc(100cqh - 48px); --step: 4px; }
+/* "More details" sits under the card, over its lower part on a short screen */
+.cv-sheet-panel {
+  position: absolute; z-index: 20; left: 16px; right: 16px; bottom: 58px;
+  top: min(84px + var(--h), 100cqh - 318px); transition: top .35s ease;
+  animation: cv-card-rise .4s cubic-bezier(.2, .8, .2, 1);
+}
+.cv-sheet-panel.is-tall { top: 68px; }
+/* Its button comes in once the card has turned over, and leaves quickly */
+.cv-card-more { opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+.cv-card-more.is-shown { opacity: 1; visibility: visible; transform: none; transition: opacity .6s ease .45s, transform .6s ease .45s, visibility 0s .45s; }
+
+/* Desktop pile (DesktopCards). --p: card width in the pile, --x: where the picked card lands,
+   --s: how much bigger it is there. */
+.cv-pile { --p: 240px; --x: 280px; --s: 1.4; --step: 41px; --tall: calc((var(--n) - 1) * var(--step) + var(--p) / 1.586); position: relative; min-height: var(--tall); }
+.cv-pile > ul { position: absolute; top: 0; left: 0; width: var(--p); height: var(--tall); }
+@container (min-width: 960px) { .cv-pile { --p: 260px; --x: 304px; --s: 1.23; } }
+@container (min-width: 1100px) { .cv-pile { --p: 320px; --x: 384px; --s: 1.14; } }
+.cv-pile > ul > li {
+  position: absolute; left: 0; top: 0; width: var(--p); transform-origin: 0 0;
+  transform: translateY(calc(var(--i) * var(--step))); transition: transform .6s cubic-bezier(.3, .85, .25, 1);
+  --card-shadow: 0 -2px 8px rgba(0, 0, 0, .16);
+}
+.cv-pile > ul > li.is-out { transform: translate(var(--x), 84px) scale(var(--s)); --card-shadow: 0 12px 28px rgba(0, 0, 0, .26); }
+.cv-pile > ul > li > button { transition: transform .25s ease; }
+.cv-pile > ul > li:not(.is-out) > button:hover { transform: translateX(14px); }
+/* Over the landed card, which must stay clickable */
+.cv-pile > article { position: relative; margin-left: var(--x); pointer-events: none; }
+.cv-pile > article > :not(.cv-pile-faces), .cv-pile-back { pointer-events: auto; }
+.cv-pile > article > header { height: 84px; }
+.cv-pile-faces { --face: calc(var(--p) * var(--s)); display: grid; gap: 18px; grid-template-rows: repeat(2, calc(var(--face) / 1.586)); margin-bottom: 28px; perspective: 1400px; }
+.cv-pile-back { grid-row: 2; width: var(--face); }
+.cv-pile-turn { position: relative; transform-style: preserve-3d; animation: cv-turn-down .65s cubic-bezier(.3, .8, .3, 1); }
+@container (min-width: 960px) {
+  .cv-pile-faces { grid-template: calc(var(--face) / 1.586) / repeat(2, var(--face)); }
+  .cv-pile-back { grid-area: 1 / 2; }
+  .cv-pile-turn { animation-name: cv-turn; }
+}
+.cv-card-in { animation: cv-card-in .45s ease var(--in-delay, 0s) backwards; }
+@keyframes cv-turn { from { transform: translateX(calc(-100% - 18px)) rotateY(-180deg); } }
+@keyframes cv-turn-down { from { transform: translateY(calc(-100% - 18px)) rotateY(-180deg); } }
+@keyframes cv-card-in { from { opacity: 0; transform: translateY(14px); } }
+
 /* Loading: outlines dealt into the stack one after another */
 .cv-deal { opacity: 0; animation: cv-deal 4.8s infinite; animation-delay: calc(var(--i) * .15s); }
 .cv-deal + .cv-deal { margin-top: calc(60px - (100vw - 32px) / 1.586); }
-@media (min-width: 768px) { .cv-deal + .cv-deal { margin-top: -150px; } }
+@media (min-width: 768px) { .cv-deal + .cv-deal { margin-top: -161px; } }
 @keyframes cv-deal {
   0% { opacity: 0; transform: translateY(48px); }
   10% { opacity: 1; transform: none; }
@@ -552,8 +613,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .cv-card-stack > li { position: static; transition: none; }
-  .cv-card-flip { transition: none; }
+  .cv-card-flip, .cv-card-more, .cv-card-more.is-shown, .cv-sheet-pile, .cv-sheet-pile > span, .cv-sheet-panel, .cv-pile > ul > li, .cv-pile > ul > li > button { transition: none; }
   .cv-card-stack.is-parted > li { transform: none; }
-  .cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-deal { animation: none; }
+  .cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-deal, .cv-sheet-panel, .cv-pile-turn, .cv-card-in { animation: none; }
   .cv-deal { opacity: 1; }
 }

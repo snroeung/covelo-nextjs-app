@@ -11,31 +11,114 @@ async function expectAccessible(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
+const CATEGORIES = ['dining', 'travel', 'shopping', 'groceries', null];
+
+/** Live offers for every Capital One card: 40 cash back across the categories, one credit, one transfer bonus. */
+async function stubOffers(page: Page) {
+  const base = {
+    issuer: 'c1', description: null, tags: [], card_ids: [], start_date: null, end_date: '2099-02-10', active: true,
+    upvotes: 0, is_targeted: false, country: 'US', updated_at: '2026-12-01T00:00:00Z',
+  };
+  const spending = [...Array(40).keys()].map((i) => ({
+    ...base, id: `cash-${i}`, merchant_name: `Shop ${i}`, category: CATEGORIES[i % 5], bonus_type: 'cash_back_pct', bonus_multiplier: 15 - (i % 13),
+  }));
+  const credit = { ...base, id: 'credit', merchant_name: 'Sample hotel', category: 'travel', bonus_type: 'dollar_amount', bonus_multiplier: 100 };
+  const transfer = { ...base, id: 'transfer', transfer_partner: 'Sample airline', bonus_pct: 30, min_transfer_points: null, effective_ratio: 1.3 };
+  const answers: Record<string, unknown> = { 'offers.listSpendingBonuses': [...spending, credit], 'offers.listTransferBonuses': [transfer] };
+  // Both lists come in one batch; anything else in it goes to the server
+  await page.route('**/api/trpc/*offers.list*', async (route) => {
+    const procs = decodeURIComponent(new URL(route.request().url()).pathname.split('/api/trpc/')[1]).split(',');
+    const real = procs.every((p) => p in answers) ? [] : await (await route.fetch()).json();
+    await route.fulfill({ json: procs.map((p, i) => (p in answers ? { result: { data: answers[p] } } : real[i])) });
+  });
+}
+
 async function useDark(page: Page) {
   await page.addInitScript(() => localStorage.setItem('covelo_theme', 'dark'));
 }
 
 test.describe('Cards — desktop', () => {
-  test('picking a card shows its front, back and features side by side', async ({ page }) => {
+  const pileCard = (page: Page, name: string) => stack(page).getByRole('button', { name, exact: true });
+  const EDGE = { position: { x: 60, y: 15 } }; // the strip that shows above the next card
+
+  test('opens with every card in the pile; a click slides one out, another click puts it back', async ({ page }) => {
     await page.goto('/cards');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cards');
+    await expect(page.getByText('Click any card to see its details.')).toBeVisible();
+    const venture = pileCard(page, 'Capital One Venture X');
+    const below = pileCard(page, 'American Express Gold');
+    await expect(venture).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('article')).toHaveCount(0);
 
-    await stack(page).getByRole('button', { name: 'Capital One Venture X', exact: true }).click({ position: { x: 60, y: 30 } });
-    const picked = stack(page).getByRole('button', { name: 'Capital One Venture X', exact: true });
-    await expect(picked).toHaveAttribute('aria-pressed', 'true');
-    // Fully uncovered: the next card starts below its bottom edge
-    await expect.poll(() => picked.evaluate((el) => {
-      const next = el.closest('li')!.nextElementSibling!;
-      return next.getBoundingClientRect().top >= el.getBoundingClientRect().bottom;
-    })).toBe(true);
+    const start = (await venture.boundingBox())!;
+    const belowStart = (await below.boundingBox())!;
+    await venture.click(EDGE);
+    await expect(venture).toHaveAttribute('aria-pressed', 'true');
     const details = page.getByRole('article', { name: 'Venture X' });
-    await expect(details.getByRole('img', { name: 'Capital One Venture X card' })).toBeVisible();
-    await expect(details.getByText('ANNUAL FEE')).toBeVisible();
-    await expect(details.getByText('TOP FEATURES')).toBeVisible();
-    await expect(details.getByRole('heading', { name: 'BIGGEST FEATURES' })).toBeVisible();
-    await expect(details.getByRole('heading', { name: 'LIVE OFFERS FOR THIS CARD' })).toBeVisible();
-    await expect(details.getByText('Loading offers')).toHaveCount(0);
+    await expect(details.getByText('Annual fee')).toBeVisible();
+    await expect(details.getByText('Top features')).toBeVisible();
+    await expect(details.getByRole('heading', { name: 'Biggest features' })).toBeVisible();
+    await page.waitForTimeout(900); // slide, turn and rise
+    // Clear of the pile, bigger, and level with its back on the right
+    const landed = (await venture.boundingBox())!;
+    expect(landed.x).toBeGreaterThan(start.x + start.width);
+    expect(landed.width).toBeGreaterThan(start.width);
+    const back = (await page.locator('.cv-pile-back').boundingBox())!;
+    expect(back.x).toBeGreaterThan(landed.x + landed.width);
+    expect(Math.abs(back.y - landed.y)).toBeLessThan(2);
+    // The others never moved
+    expect((await below.boundingBox())!.y).toBeCloseTo(belowStart.y, 0);
     await expectAccessible(page);
+
+    // Another card swaps places with it
+    await pileCard(page, 'Chase Sapphire Preferred').click(EDGE);
+    await expect(venture).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('article', { name: 'Sapphire Preferred' })).toBeVisible();
+    await expect.poll(async () => (await venture.boundingBox())!.x).toBeCloseTo(start.x, 0);
+
+    // Clicking the open card sends it home
+    await pileCard(page, 'Chase Sapphire Preferred').click();
+    await expect(page.getByRole('article')).toHaveCount(0);
+  });
+
+  test('offers are grouped: chips narrow a group, "Show all" opens the rest, one group at a time', async ({ page }) => {
+    await stubOffers(page);
+    await page.goto('/cards');
+    await pileCard(page, 'Capital One Venture X').click(EDGE);
+    const details = page.getByRole('article');
+    await expect(details.getByRole('heading', { name: 'Live offers for this card (42)' })).toBeVisible();
+    const cash = details.getByRole('button', { name: /^Cash back 40 offers, up to 15%/ });
+    await expect(details.getByRole('listitem').filter({ hasText: 'Shop' })).toHaveCount(0);
+
+    await cash.click();
+    const rows = details.getByRole('listitem').filter({ hasText: /Shop \d+/ });
+    await expect(rows).toHaveCount(10);
+    await expect(rows.first()).toContainText('15%');
+    await details.getByRole('button', { name: 'Show all 40' }).click();
+    await expect(rows).toHaveCount(40);
+    await details.getByRole('button', { name: 'Dining 8' }).click();
+    await expect(details.getByRole('button', { name: 'Dining 8' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(8);
+    await page.waitForTimeout(700); // details rise in, so axe reads final colours
+    await expectAccessible(page);
+
+    await details.getByRole('button', { name: /^Credits/ }).click();
+    await expect(cash).toHaveAttribute('aria-expanded', 'false');
+    await expect(rows).toHaveCount(0);
+    await expect(details.getByText('Sample hotel')).toBeVisible();
+    // A new card starts with its groups closed
+    await pileCard(page, 'Capital One Venture').click(EDGE);
+    await expect(page.getByRole('article', { name: 'Venture', exact: true }).getByRole('button', { name: /^Credits/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('a card picked from low in the pile lands in view', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto('/cards');
+    const blue = pileCard(page, 'Bilt Blue');
+    await blue.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await blue.click(EDGE);
+    await expect(page.getByRole('heading', { name: 'Blue', exact: true })).toBeInViewport();
   });
 
   test('a visitor with no wallet can add cards from "My cards only"', async ({ browser }) => {
@@ -80,8 +163,11 @@ test.describe('Cards — desktop', () => {
 
   test('dark mode passes accessibility checks', async ({ page }) => {
     await useDark(page);
+    await stubOffers(page);
     await page.goto('/cards');
-    await expect(page.getByRole('article')).toBeVisible();
+    await pileCard(page, 'Capital One Venture X').click(EDGE);
+    await page.getByRole('article').getByRole('button', { name: /^Cash back/ }).click();
+    await page.waitForTimeout(1300); // slide, turn and rise, so axe reads final colours
     await expectAccessible(page);
   });
 
@@ -101,7 +187,7 @@ test.describe('Cards — desktop', () => {
     await expect(retry).toBeVisible({ timeout: 20_000 });
     await page.unroute('**/api/trpc/**cards.list**');
     await retry.click();
-    await expect(page.getByRole('article')).toBeVisible();
+    await expect(pileCard(page, 'Bilt Blue')).toBeVisible();
   });
 });
 
@@ -122,7 +208,7 @@ test.describe('Cards — phone', () => {
     await flip.tap();
     await expect(flip).toHaveAttribute('aria-pressed', 'true');
     // The back is what a screen reader now gets
-    await expect(flip).toHaveAccessibleName(/ANNUAL FEE/);
+    await expect(flip).toHaveAccessibleName(/Annual fee/);
     await page.waitForTimeout(700); // flip transition, so axe reads final colours
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
@@ -183,22 +269,94 @@ test.describe('Cards — phone', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('a link in the sheet opens the next page at its top', async ({ page }) => {
+  test('"More details" fades in after the flip and opens its own card; a long offer list grows over the flipped one', async ({ page }) => {
+    await stubOffers(page);
+    await page.goto('/cards');
+    await stack(page).getByRole('button', { name: 'Open Capital One Venture X' }).tap({ position: { x: 100, y: 25 } });
+    const sheet = page.getByRole('dialog', { name: 'Venture X' });
+    const more = sheet.getByRole('button', { name: 'More details', exact: true });
+    const flip = sheet.getByRole('button', { name: /Flip card/ });
+    await expect(sheet.getByText('Tap the card to flip it')).toBeVisible();
+    await expect(more).toBeHidden();
+    await flip.tap();
+    await expect(sheet.getByText('Tap the card to see the front')).toBeVisible();
+    await expect(more).toBeVisible();
+    await expect(page.locator('.cv-card-more')).toHaveCSS('opacity', '1');
+
+    await more.tap();
+    const panel = sheet.getByRole('region', { name: 'More details' });
+    await expect(panel.getByRole('heading', { name: 'How you earn' })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Live offers (42)' })).toBeAttached();
+    await page.waitForTimeout(600); // rise
+    const card = (await flip.boundingBox())!;
+    const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
+    expect((await box(panel)).y).toBeGreaterThan(card.y + card.height);
+    expect((await box(sheet.getByRole('button', { name: 'Back to all cards' }))).height).toBeLessThan(60);
+    await expectNoHorizontalScroll(page);
+    await expectAccessible(page);
+
+    await panel.getByRole('button', { name: /^Cash back 40/ }).tap();
+    const group = sheet.getByRole('region', { name: 'Cash back (40)' });
+    await expect(group.getByRole('listitem')).toHaveCount(40);
+    await expect(group.getByRole('button', { name: 'Back to more details' })).toBeFocused();
+    await expect.poll(async () => (await box(group)).y).toBeLessThan(card.y + 5);
+    await group.getByRole('button', { name: 'Travel 8' }).tap();
+    await expect(group.getByRole('listitem')).toHaveCount(8);
+    await expectNoHorizontalScroll(page);
+    await expectAccessible(page);
+
+    // Back lands where the details were left
+    await group.getByRole('button', { name: 'Back to more details' }).tap();
+    await expect(panel.getByRole('button', { name: /^Cash back 40/ })).toBeInViewport();
+    await expect(panel.getByRole('button', { name: /^Cash back 40/ })).toBeFocused();
+    // Escape goes back one step, and closing brings the button back
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await more.tap();
+    await panel.getByRole('button', { name: 'Close more details' }).tap();
+    await expect(panel).toHaveCount(0);
+    // Turning it face up takes the button away
+    await flip.tap();
+    await expect(more).toBeHidden();
+    await sheet.getByRole('button', { name: 'Done' }).tap();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test('dark mode passes accessibility checks with details open', async ({ page }) => {
+    await useDark(page);
+    await stubOffers(page);
+    await page.goto('/cards');
+    await stack(page).getByRole('button', { name: 'Open Capital One Venture X' }).tap({ position: { x: 100, y: 25 } });
+    await page.getByRole('button', { name: /Flip card/ }).tap();
+    await page.getByRole('button', { name: 'More details', exact: true }).tap();
+    await page.waitForTimeout(700); // rise, so axe reads final colours
+    await expectAccessible(page);
+    await page.getByRole('button', { name: /^Cash back/ }).tap();
+    await page.waitForTimeout(500);
+    await expectAccessible(page);
+  });
+
+  test('the tab bar still works while a card is out', async ({ page }) => {
+    await page.goto('/cards');
+    await stack(page).getByRole('button', { name: 'Open Chase Sapphire Preferred' }).tap({ position: { x: 100, y: 25 } });
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await tabBar(page).getByRole('link', { name: 'Discover' }).tap();
+    await expect(page).toHaveURL(/\/discover$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('an offer in the sheet opens the next page at its top', async ({ page }) => {
+    await stubOffers(page);
     await page.goto('/cards');
     await expect(stack(page).getByRole('button').first()).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 400));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    // Which cards have a live offer depends on the data: open them until one does
-    const link = page.getByRole('dialog').getByRole('link').first();
-    for (const opener of await stack(page).getByRole('button').all()) {
-      await opener.evaluate((el: HTMLElement) => el.click());
-      await expect(page.getByRole('dialog').getByText('Loading offers')).toHaveCount(0);
-      if (await link.count()) break;
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-    }
-    test.skip(await link.count() === 0, 'no live offers or tips in this environment');
-    await link.tap();
+    await stack(page).getByRole('button', { name: 'Open Capital One Savor' }).evaluate((el: HTMLElement) => el.click());
+    await page.getByRole('button', { name: /Flip card/ }).tap();
+    await page.getByRole('button', { name: 'More details', exact: true }).tap();
+    await page.getByRole('button', { name: /^Transfer bonuses/ }).tap();
+    await page.getByRole('dialog').getByRole('link', { name: /Sample airline/ }).tap();
     await expect(page).not.toHaveURL(/\/cards$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
@@ -226,11 +384,12 @@ test.describe('Cards — phone', () => {
     await expect.poll(async () => gaps(await tops(page))).toEqual(rest);
   });
 
-  test('reduced motion: no fan, no flip animation', async ({ page }) => {
+  test('reduced motion: no fan, no flip animation, no fade', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/cards');
     await stack(page).getByRole('button', { name: 'Open Chase Sapphire Preferred' }).tap({ position: { x: 100, y: 25 } });
     await expect(page.locator('.cv-card-flip')).toHaveCSS('transition-property', 'none');
+    await expect(page.locator('.cv-card-more')).toHaveCSS('transition-property', 'none');
     await expect(page.getByTestId('card-stack').locator('> li').first()).toHaveCSS('position', 'static');
   });
 

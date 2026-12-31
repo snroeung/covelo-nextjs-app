@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { trpc } from '@/lib/trpc-client';
+import { groupOffers } from '@/lib/cards/offerGroups';
 import { mentionsCard, offersForCard, tipQuery } from '@/lib/cards/catalog';
 import { sortByValueThenRecency } from '@/lib/discover/offerCopy';
 import { isEnabled } from '@/lib/feature-flags';
@@ -20,18 +21,19 @@ export function useCardCatalog() {
   return useQuery({ queryKey: cardKeys.list, queryFn: () => trpc.cards.list.query() });
 }
 
-/** Live offers for a card. Shares its query keys with Discover and Deals, so arriving from either costs nothing. */
+/** Live offers for a card, grouped by kind. Shares its query keys with Discover and Deals, so arriving from either costs nothing. */
 export function useCardOffers(card: CatalogCard) {
   const transfer = useQuery({ queryKey: ['offers.transferBonuses'], queryFn: () => trpc.offers.listTransferBonuses.query() });
   const spending = useQuery({ queryKey: ['offers.spendingBonuses'], queryFn: () => trpc.offers.listSpendingBonuses.query() });
-  const offers = useMemo(() => {
+  const groups = useMemo(() => {
     const live = liveOffers([...(transfer.data ?? []), ...(spending.data ?? [])], new Date(), browserTimeZone());
-    return offersForCard(card, live).sort(sortByValueThenRecency);
+    return groupOffers(offersForCard(card, live).sort(sortByValueThenRecency));
   }, [card, transfer.data, spending.data]);
   // A failed (or offline) query with nothing cached. A failed refetch keeps showing what it had.
   const missing = [transfer, spending].some((q) => !q.data && (q.isError || q.isPaused));
   return {
-    offers,
+    groups,
+    count: groups.reduce((n, g) => n + g.rows.length, 0),
     isLoading: transfer.isLoading || spending.isLoading,
     missing,
   };

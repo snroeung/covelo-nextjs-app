@@ -5,8 +5,8 @@ import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
 import type { CardId } from '@/lib/points/types';
 import type { CatalogCard } from '@/lib/types/cards';
 
-const FACE = 'relative block w-full aspect-[1.586/1] overflow-hidden rounded-(--card-radius,14px) shadow-[0_6px_18px_rgba(0,0,0,0.18)]';
-const BACK_LABEL = 'block font-mono text-[9px] font-extrabold tracking-[0.14em] text-white/85';
+const FACE = 'relative block w-full aspect-[1.586/1] overflow-hidden rounded-(--card-radius,14px) shadow-[var(--card-shadow,0_6px_18px_rgba(0,0,0,0.18))]';
+const BACK_LABEL = 'block text-xs text-white/90';
 
 /** Card art from assets/cards, or a plain tinted card with its name when there is none. */
 export function CardFront({ card, sizes, decorative = false, priority = false }: {
@@ -27,9 +27,10 @@ export function CardFront({ card, sizes, decorative = false, priority = false }:
         className={FACE}
         style={{ backgroundColor: cardTone(card) }}
       >
-        <span className="flex h-full flex-col px-[18px] py-4 text-left text-white">
-          <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.14em]">{ISSUER_LABELS[card.issuer]}</span>{' '}
-          <span className="mt-1 text-lg font-extrabold leading-tight tracking-tight">{card.name}</span>
+        {/* One row, so both show on the card's top edge; issuer first to a screen reader, as in its label */}
+        <span className="flex flex-row-reverse items-baseline justify-between gap-3 px-[18px] py-[9px] text-left text-white">
+          <span className="shrink-0 text-[13px] font-semibold">{ISSUER_LABELS[card.issuer]}</span>{' '}
+          <span className="text-[17px] font-extrabold leading-tight tracking-tight">{card.name}</span>
         </span>
       </span>
     );
@@ -49,25 +50,22 @@ export function CardBack({ card }: { card: CatalogCard }) {
       <span className="flex h-full flex-col px-[18px] py-4 text-left">
         <span className="flex justify-between gap-3">
           <span>
-            <span className={BACK_LABEL}>ANNUAL FEE</span>
-            <span className="mt-1 block text-[15px] font-extrabold leading-tight">{formatAnnualFee(card.annual_fee)}</span>
+            <span className={BACK_LABEL}>Annual fee</span>
+            <span className="mt-0.5 block text-lg font-extrabold leading-tight">{formatAnnualFee(card.annual_fee)}</span>
           </span>
           {card.points_currency && (
             <span className="text-right">
-              <span className={BACK_LABEL}>POINTS</span>
-              <span className="mt-1 block text-[13px] font-bold leading-tight">{card.points_currency}</span>
+              <span className={BACK_LABEL}>Points</span>
+              <span className="mt-0.5 block text-[15px] font-bold leading-tight">{card.points_currency}</span>
             </span>
           )}
         </span>
         {top.length > 0 && (
           <>
-            <span className={`mt-3.5 ${BACK_LABEL}`}>TOP FEATURES</span>
+            <span className={`mt-3.5 ${BACK_LABEL}`}>Top features</span>
             <span className="mt-1.5 flex flex-col gap-1.5">
               {top.map((f, i) => (
-                <span key={i} className="flex items-center gap-2 text-[13.5px] font-bold leading-tight">
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
-                  {f.short_label}
-                </span>
+                <span key={i} className="text-[15px] font-bold leading-tight">{f.short_label}</span>
               ))}
             </span>
           </>

@@ -60,3 +60,6 @@ export function slotClip(slot: CardSlot, targetWidth: number): string {
 export function shouldDismiss(dy: number): boolean {
   return dy > 110;
 }
+
+/** Desktop: the picked card has reached the right-hand side, so its back can turn out. */
+export const DESKTOP_LAND_MS = 520;

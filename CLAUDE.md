@@ -160,10 +160,15 @@ Card guide backed by the `card_catalog` table (migration 040), edited in Admin â
 - Router `cards`: public `list` (cached 15 min, busted on save, never returns `updated_by`), admin `adminList` / `upsert`.
 - `id` is a `CardId` when the points engine knows the card. Admins can add others; they show on the page but not in wallets or onboarding.
 - `image_key` is a `CARD_IMAGES` key, null = placeholder. **Nothing on a card may suggest a stored card number.**
-- Desktop: stack + front and back side by side; picking a card parts the stack around it (no outline).
-- Phone, like Apple Wallet: a tapped card glides from its slot into `CardSheet` while the rest drop into a pile; Done, the
-  pile or a swipe down (`hooks/useSwipeDismiss.ts`) sends it back. Tap flips it. Scroll tucks the
-  stack (CSS sticky), pull-down fans it (`hooks/usePullToFan.ts`). All motion is off under reduced motion.
+- Desktop (`DesktopCards`): opens with every card in the pile. A clicked card slides out from under the others and lands on the
+  right as the front, its back turns out beside it, then features and offers rise in. Click it again to put it back.
+- Phone, like Apple Wallet: a tapped card glides from its slot into `CardSheet`, between the nav and the tab bar, while the rest
+  drop into a pile; Done, the pile or a swipe down (`hooks/useSwipeDismiss.ts`) sends it back. Tap flips it, then "More details"
+  fades in and opens `CardDetailsPanel`, a card of its own. Scroll tucks the stack (CSS sticky), pull-down fans it
+  (`hooks/usePullToFan.ts`). All motion is off under reduced motion.
+- Live offers are grouped by kind (`lib/cards/offerGroups.ts`), highest value first, with category chips inside a group. The
+  category is `spending_bonuses.category` (migration 041: dining, travel, shopping, groceries; null = "Other"), set in the offer
+  editor and guessed by portal-sync for an admin to review.
 - Onboarding's picker (`onboardingCards()`) takes names and fees from the same table and still works without it.
 
 ### Hotel reviews (`components/hotels/GoogleReviews.tsx`)
