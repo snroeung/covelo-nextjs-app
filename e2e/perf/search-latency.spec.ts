@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { HOTELS_ON, FLIGHTS_ON } from '../utils/price-search';
+
+test.skip(!FLIGHTS_ON || !HOTELS_ON, 'Price search is off (ui:flights, ui:hotels)');
 
 // Search latency journeys: hotels, flights, board. Each runs twice on the same URL — the first run
 // uses dates picked at random so the server-side cache is cold, the second repeats it and should

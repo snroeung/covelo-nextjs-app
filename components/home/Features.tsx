@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { isEnabled } from '@/lib/feature-flags';
+
+const searchEnabled = isEnabled('ui:search');
 
 const CAP = 'font-mono text-[10px] font-bold uppercase tracking-widest';
 const ROW = 'flex min-h-10 items-center justify-between rounded-[10px] border border-gph-line bg-gph-card px-3 text-[13px] font-semibold text-gph-ink';
@@ -14,8 +17,9 @@ export function Features() {
       <div className="mt-3 border-b-2 border-gph-ink pb-4">
         <h2 className="text-[40px] font-extrabold leading-none tracking-[-0.04em] text-gph-ink sm:text-[56px]">Features</h2>
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Search */}
+      <div className={`mt-6 grid grid-cols-1 gap-4 ${searchEnabled ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {/* Search — hidden while price search is off */}
+        {searchEnabled && (
         <Link href="/search" className="flex flex-col overflow-hidden rounded-[14px] border border-gph-line bg-gph-card">
           <div className="flex h-[150px] flex-col justify-center gap-2 border-b border-gph-line bg-gph-bg px-5 py-4">
             <div className="grid grid-cols-2 gap-2">
@@ -30,6 +34,7 @@ export function Features() {
             <span className={`${CAP} mt-auto pt-2.5 text-gph-ink`}>Open search →</span>
           </div>
         </Link>
+        )}
 
         {/* Discover */}
         <Link href="/discover" className="flex flex-col overflow-hidden rounded-[14px] border border-gph-line bg-gph-card">

@@ -31,8 +31,8 @@ export default async function globalSetup() {
   // Scope to <form> to avoid clicking the "Sign in" tab again
   await page.locator('form').getByRole('button', { name: /^sign in$/i }).click();
 
-  // Successful sign-in redirects to /flights or /onboarding
-  await page.waitForURL(/\/(flights|onboarding)/, { timeout: 15_000 });
+  // Successful sign-in redirects to /discover or /onboarding
+  await page.waitForURL(/\/(discover|flights|onboarding)/, { timeout: 15_000 });
 
   await context.storageState({ path: authFile });
   await browser.close();

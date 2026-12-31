@@ -30,25 +30,25 @@ function withEnv(value: string | undefined, fn: () => void) {
 describe('isEnabled() — environment detection', () => {
   it('defaults to local when NEXT_PUBLIC_APP_ENV is unset', () => {
     withEnv(undefined, () => {
-      expect(isEnabled('ui:flights')).toBe(true);
+      expect(isEnabled('ui:discover')).toBe(true);
     });
   });
 
   it('defaults to local for unrecognised env values', () => {
     withEnv('staging', () => {
-      expect(isEnabled('ui:flights')).toBe(true);
+      expect(isEnabled('ui:discover')).toBe(true);
     });
   });
 
   it('reads beta environment correctly', () => {
     withEnv('beta', () => {
-      expect(isEnabled('ui:flights')).toBe(true);
+      expect(isEnabled('ui:discover')).toBe(true);
     });
   });
 
   it('reads production environment correctly', () => {
     withEnv('production', () => {
-      expect(isEnabled('ui:flights')).toBe(true);
+      expect(isEnabled('ui:discover')).toBe(true);
     });
   });
 });
@@ -60,7 +60,7 @@ describe('isEnabled() — environment detection', () => {
 describe('isEnabled() — gating behaviour', () => {
   it('returns true for a flag enabled in the current env', () => {
     withEnv('local', () => {
-      expect(isEnabled('integration:redis:stays')).toBe(true);
+      expect(isEnabled('integration:redis:places')).toBe(true);
     });
   });
 
@@ -73,19 +73,15 @@ describe('isEnabled() — gating behaviour', () => {
 
   it('each tRPC router flag is independent', () => {
     withEnv('local', () => {
-      expect(isEnabled('api:stays')).toBe(true);
-      expect(isEnabled('api:flights')).toBe(true);
       expect(isEnabled('api:places')).toBe(true);
+      expect(isEnabled('api:offers')).toBe(true);
+      expect(isEnabled('api:stays')).toBe(false);
     });
   });
 
   it('each integration flag is independent', () => {
     withEnv('local', () => {
-      expect(isEnabled('integration:duffel:flights')).toBe(true);
-      expect(isEnabled('integration:duffel:stays')).toBe(true);
-      expect(isEnabled('integration:hotelbeds:stays')).toBe(true);
       expect(isEnabled('integration:google-places:places')).toBe(true);
-      expect(isEnabled('integration:redis:stays')).toBe(true);
       expect(isEnabled('integration:redis:places')).toBe(true);
       expect(isEnabled('integration:redis:offers')).toBe(true);
       expect(isEnabled('integration:supabase')).toBe(true);
@@ -100,11 +96,10 @@ describe('isEnabled() — gating behaviour', () => {
 describe('getEnabledFlags()', () => {
   // ui:trip-planner excluded — temporarily disabled in all envs, see lib/feature-flags.ts
   const ALL_FLAGS: FlagName[] = [
-    'ui:hotels', 'ui:flights', 'ui:search', 'ui:discover', 'ui:settings', 'ui:admin',
-    'api:stays', 'api:flights', 'api:places', 'api:offers', 'api:portal-data', 'api:reports',
-    'integration:duffel:flights', 'integration:duffel:stays',
-    'integration:hotelbeds:stays', 'integration:google-places:places',
-    'integration:redis:stays', 'integration:redis:flights', 'integration:redis:places', 'integration:redis:offers',
+    'ui:discover', 'ui:settings', 'ui:admin',
+    'api:places', 'api:offers', 'api:portal-data', 'api:reports',
+    'integration:google-places:places',
+    'integration:redis:places', 'integration:redis:offers',
     'integration:redis:portal-data',
     'integration:supabase',
   ];
@@ -121,17 +116,20 @@ describe('getEnabledFlags()', () => {
   it('returns the same enabled set for beta', () => {
     withEnv('beta', () => {
       const enabled = getEnabledFlags();
-      expect(enabled).toContain('ui:hotels');
+      expect(enabled).toContain('ui:discover');
       expect(enabled).toContain('integration:redis:offers');
     });
   });
 
-  it('ui:hotels is not enabled in production', () => {
-    withEnv('production', () => {
-      const enabled = getEnabledFlags();
-      expect(enabled).not.toContain('ui:hotels');
-      expect(enabled).toContain('ui:flights');
-    });
+  it('price search pages are off in every environment', () => {
+    for (const env of ['local', 'beta', 'production'] as const) {
+      withEnv(env, () => {
+        const enabled = getEnabledFlags();
+        expect(enabled).not.toContain('ui:search');
+        expect(enabled).not.toContain('ui:hotels');
+        expect(enabled).not.toContain('ui:flights');
+      });
+    }
   });
 
 });

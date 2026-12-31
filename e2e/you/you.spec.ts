@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { MOBILE, expectNoHorizontalScroll, goToTab, tabBar } from '../utils/mobile-helpers';
+import { SEARCH_ON } from '../utils/price-search';
 
 // The e2e session is the signed-in admin account (e2e/global-setup.ts).
 
@@ -23,9 +24,14 @@ test.describe('You page — phone', () => {
     await page.goto('/you');
     await expect(tabBar(page).getByRole('link', { name: 'You' })).toHaveAttribute('aria-current', 'page');
 
-    await goToTab(page, 'Search');
-    await expect(page).toHaveURL(/\/search$/);
-    await expect(tabBar(page).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page');
+    if (SEARCH_ON) {
+      await goToTab(page, 'Search');
+      await expect(page).toHaveURL(/\/search$/);
+      await expect(tabBar(page).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page');
+    } else {
+      // Price search is off: no Search tab
+      await expect(tabBar(page).getByRole('link', { name: 'Search' })).toHaveCount(0);
+    }
 
     await goToTab(page, 'Offers');
     await expect(page).toHaveURL(/\/discover$/);
@@ -58,7 +64,7 @@ test.describe('You page — phone', () => {
     await page.goto('/you');
     const bar = (await tabBar(page).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(844 + 1);
-    await expect(tabBar(page).getByRole('link')).toHaveCount(4);
+    await expect(tabBar(page).getByRole('link')).toHaveCount(SEARCH_ON ? 4 : 3);
 
     await page.goto('/auth');
     await expect(tabBar(page)).toBeHidden();
@@ -67,7 +73,7 @@ test.describe('You page — phone', () => {
 
 test.describe('You page — desktop', () => {
   test('the bottom tab bar is phone-only', async ({ page }) => {
-    await page.goto('/search');
+    await page.goto('/discover');
     await expect(tabBar(page)).toBeHidden();
   });
 });

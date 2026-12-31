@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { signedInHome } from '@/lib/landing';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
           return NextResponse.redirect(`${origin}/onboarding?verified=1`);
         }
       }
-      return NextResponse.redirect(`${origin}/flights`);
+      return NextResponse.redirect(`${origin}${signedInHome()}`);
     }
   }
 

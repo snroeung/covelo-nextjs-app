@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { FLIGHTS_ON } from '../utils/price-search';
+
+test.skip(!FLIGHTS_ON, 'Flight price search is off (ui:flights)');
 
 test.use({ viewport: { width: 375, height: 800 } });
 

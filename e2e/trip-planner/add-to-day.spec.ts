@@ -61,14 +61,6 @@ test.describe.serial('Add stop to day → expanded map results', () => {
     await expect(card).toContainText('E2E Museum');
     await expect(card).toContainText('1 Test St');
 
-    // Hotel search is an option in the left panel (Places / Hotels), not a map toggle.
-    const resultsType = page.getByRole('tablist', { name: 'Results type' });
-    await expect(resultsType.getByRole('tab', { name: 'Places' })).toHaveAttribute('aria-selected', 'true');
-    await resultsType.getByRole('tab', { name: 'Hotels' }).click();
-    await expect(resultsType.getByRole('tab', { name: 'Hotels' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('nearby-results')).toHaveCount(0);
-    await resultsType.getByRole('tab', { name: 'Places' }).click();
-
     await page.getByRole('button', { name: 'Collapse' }).click();
     await expect(page.getByText('E2E Museum').first()).toBeVisible();
   });

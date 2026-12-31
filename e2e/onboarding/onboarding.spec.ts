@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { signedInHome } from '../../lib/landing';
 
 test.describe('Onboarding page', () => {
-  test('redirects already-onboarded users to /flights', async ({ page }) => {
+  test('redirects already-onboarded users to the signed-in home', async ({ page }) => {
     // Shared admin fixture (e2e/.auth/admin.json) already completed onboarding.
     await page.goto('/onboarding');
-    await expect(page).toHaveURL(/\/flights/, { timeout: 10_000 });
+    await expect(page).toHaveURL(new RegExp(`${signedInHome()}$`), { timeout: 10_000 });
   });
 
   test('redirects unauthenticated users to /auth', async ({ browser }) => {

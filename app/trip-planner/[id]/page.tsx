@@ -5,23 +5,27 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { TRIP_ASSETS } from '@/lib/tripAssets';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import { useTheme } from '@/contexts/ThemeContext';
 import { AffiliateAdSpot } from '@/components/offers/AffiliateAdSpot';
 import { NavBar } from '@/components/layout/NavBar';
 import { useTrips } from '@/hooks/useTrips';
-import { useBookmarks } from '@/hooks/useBookmarks';
-import { stayPhaseForDay } from '@/lib/bookmarks';
+import { useTripSaved } from '@/hooks/useTripSaved';
+import { stayPhaseForDay, hotelBookmarkFromPlace, isPlaceHotel, placeHotelItemId, staySpendParts } from '@/lib/bookmarks';
 import { FlightCard } from '@/components/flights/FlightCard';
 import { HotelCard } from '@/components/hotels/HotelCard';
-import { MapHotelCard } from '@/components/hotels/MapHotelCard';
 import { GeoMap, type GeoPin, type PinCardActions, type RouteStop, type RouteGeometry, type HotelMarker } from '@/components/hotels/GeoMap';
 import { HotelDetailModal } from '@/components/hotels/HotelDetailModal';
 import { TravelPill } from '@/components/trips/TravelPill';
 import { NearbyPlaceCard } from '@/components/trips/NearbyPlaceCard';
+import { ManualFlightForm } from '@/components/trips/ManualFlightForm';
+import { StaySpendForm } from '@/components/trips/StaySpendForm';
+import { isManualFlight, withPricePaid } from '@/lib/flights/manualOffer';
+import { FlightPriceForm } from '@/components/trips/FlightPriceForm';
 import type { NearbyCategory, NearbyPlace } from '@/lib/places';
 import { HotelsLoading } from '@/components/ui/loading/HotelsLoading';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { LocationSearch, type SelectedPlace } from '@/components/inputs/LocationSearch';
 import type { GuestsValue } from '@/components/inputs/GuestsDropdown';
 import type { Trip, TripTravelers } from '@/lib/trips';
@@ -29,6 +33,9 @@ import { isTripArchived, isOnDay } from '@/lib/trips';
 import { trpc } from '@/lib/trpc-client';
 import { useToday } from '@/hooks/useToday';
 import { laterDate } from '@/lib/dates';
+import { isEnabled } from '@/lib/feature-flags';
+
+const flightSearchEnabled = isEnabled('ui:flights');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -202,99 +209,45 @@ type SectionId = 'overview' | 'itinerary' | 'flights' | 'hotels' | 'budget' | 'n
 export default function TripDetailPage() {
   const { isDark } = useTheme();
   const params = useParams();
-  const { trips, updateTrip, addActivity, patchActivity, removeActivity,
+  const { trips, savedOnTrip, updateTrip, patchTrip, addActivity, patchActivity, removeActivity,
     scheduleActivityFromPool, removeActivityFromDay, patchItineraryActivity,
     reorderActivityInDay, moveActivityToDay } = useTrips();
   const tripId = params.id as string;
-  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } = useBookmarks(tripId);
   const trip: Trip | undefined = trips.find((t) => t.id === tripId);
+  // Saved flights and stays: on the trip in Supabase when signed in, browser storage otherwise.
+  const { flights, hotels, add: addBookmark, remove: removeBookmark, update: updateBookmark } =
+    useTripSaved(tripId, trip, savedOnTrip, patchTrip);
 
   // Map expanded overlay
   const [mapExpanded, setMapExpanded] = useState(false);
 
-  // ── Hotels on the map — searched for the destination area, shown as pins
-  //    alongside the place pins on both the inline and expanded maps. ────────
-  type HotelSearchVars = {
-    latitude: number; longitude: number; radius: number;
-    checkInDate: string; checkOutDate: string; rooms: number;
-    guests: ({ type: 'adult' } | { type: 'child'; age: number })[];
-  };
+  // ── Map area — the destination first, then whatever window the user pans/zooms to.
+  //    Drives the Places results panel (hotels included, as a category). ────────
+  type MapArea = { latitude: number; longitude: number; radius: number };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [hotelDetail, setHotelDetail] = useState<any | null>(null);
-  // The hotel hovered/selected in the results panel — emphasised on the map.
+  // The place hovered/selected in the results panel — emphasised on the map.
   const [highlightedHotelId, setHighlightedHotelId] = useState<string | null>(null);
 
-  // Guests derived from the trip's travellers — shared by every hotel search.
-  const hotelGuests: HotelSearchVars['guests'] = useMemo(() => [
-    ...Array.from({ length: Math.max(1, trip?.travelers.adults ?? 1) }, () => ({ type: 'adult' as const })),
-    ...Array.from({ length: trip?.travelers.children ?? 0 }, () => ({ type: 'child' as const, age: 8 })),
-  ], [trip?.travelers.adults, trip?.travelers.children]);
-
-  // The destination-area search runs first; once the user pans/zooms the map the
-  // viewport search takes over so results follow the window they're looking at.
-  const destinationSearch: HotelSearchVars | null = useMemo(() => {
+  const destinationArea: MapArea | null = useMemo(() => {
     if (!trip || trip.destination_lat == null || trip.destination_lng == null) return null;
-    return {
-      latitude: trip.destination_lat, longitude: trip.destination_lng, radius: 5,
-      checkInDate: trip.start_date, checkOutDate: trip.end_date, rooms: 1, guests: hotelGuests,
-    };
+    return { latitude: trip.destination_lat, longitude: trip.destination_lng, radius: 5 };
     // Keyed on the specific trip fields used, not the trip object (unstable reference).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip?.destination_lat, trip?.destination_lng, trip?.start_date, trip?.end_date, hotelGuests]);
+  }, [trip?.destination_lat, trip?.destination_lng]);
 
-  // Hotel search on the map is opt-in — it hits the (billed) stays search, so it stays off until asked.
-  const [hotelSearchOn, setHotelSearchOn] = useState(false);
-  const [viewportSearch, setViewportSearch] = useState<HotelSearchVars | null>(null);
-  const hotelSearch = viewportSearch ?? destinationSearch;
+  const [viewportArea, setViewportArea] = useState<MapArea | null>(null);
+  const mapArea = viewportArea ?? destinationArea;
 
   function handleViewportSearch(center: { lng: number; lat: number }, radiusKm: number) {
     if (!trip) return;
     const round = (n: number) => Math.round(n * 1000) / 1000; // ~110 m, dedupes tiny pans
-    setViewportSearch({
+    setViewportArea({
       latitude: round(center.lat),
       longitude: round(center.lng),
       radius: Math.min(50, Math.max(2, Math.round(radiusKm))),
-      checkInDate: trip.start_date,
-      checkOutDate: trip.end_date,
-      rooms: 1,
-      guests: hotelGuests,
     });
   }
-
-  const hotelSearchQuery = useQuery({
-    queryKey: ['trip.stays.search', hotelSearch],
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    queryFn: () => trpc.stays.search.mutate(hotelSearch!) as Promise<any[]>,
-    enabled: hotelSearchOn && !!hotelSearch,
-    // Keep the last results (pins + panel) on screen while a panned viewport loads.
-    placeholderData: keepPreviousData,
-    staleTime: 15 * 60 * 1000,
-    gcTime: 15 * 60 * 1000,
-    retry: 1,
-  });
-  const hotelSearching = hotelSearchOn && hotelSearchQuery.isFetching;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hotelResults: any[] = useMemo(() => (hotelSearchOn ? hotelSearchQuery.data ?? [] : []), [hotelSearchOn, hotelSearchQuery.data]);
-
-  const hotelMarkers: HotelMarker[] = useMemo(() => hotelResults
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .filter((sr: any) => sr.accommodation?.location?.geographic_coordinates)
-    // Every hotel in the results panel gets a pin — no cap, so list and map match 1:1.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((sr: any) => {
-      const acc = sr.accommodation;
-      const total = parseFloat(sr.cheapest_rate_total_amount ?? '0');
-      const nights = Math.max(1, Math.round(
-        (new Date(sr.check_out_date).getTime() - new Date(sr.check_in_date).getTime()) / 86_400_000,
-      ));
-      return {
-        id: (acc.id ?? sr.id) as string,
-        lng: acc.location.geographic_coordinates.longitude as number,
-        lat: acc.location.geographic_coordinates.latitude as number,
-        label: (acc.name ?? 'Hotel') as string,
-        price: total ? `$${Math.round(total / nights)}` : undefined,
-      };
-    }), [hotelResults]);
 
   // ── Places near the map — the expanded view's default results panel. "Add stop to
   //    Day N" sets `addToDay`, so the panel adds straight onto that day. ────────
@@ -303,13 +256,14 @@ export default function TripDetailPage() {
     { id: 'food', label: 'Food' },
     { id: 'nightlife', label: 'Nightlife' },
     { id: 'shopping', label: 'Shopping' },
+    { id: 'hotels', label: 'Hotels' },
   ];
   const [addToDay, setAddToDay] = useState<string | null>(null);
   const [nearbyCategory, setNearbyCategory] = useState<NearbyCategory>('attractions');
   // The result the user clicked — its pin stays highlighted until they pick another.
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [addedPlaceIds, setAddedPlaceIds] = useState<Set<string>>(new Set());
-  const nearbyCenter = viewportSearch ?? destinationSearch;
+  const nearbyCenter = mapArea;
   const nearbyQuery = useQuery({
     queryKey: ['trip.places.nearby', nearbyCenter?.latitude, nearbyCenter?.longitude, nearbyCenter?.radius, nearbyCategory],
     queryFn: () => trpc.places.nearby.query({
@@ -318,25 +272,48 @@ export default function TripDetailPage() {
       radiusM: Math.min(50_000, Math.max(100, Math.round(nearbyCenter!.radius * 1000))),
       category: nearbyCategory,
     }),
-    enabled: mapExpanded && !hotelSearchOn && !!nearbyCenter,
+    enabled: mapExpanded && !!nearbyCenter,
     staleTime: 15 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     retry: 1,
   });
   const nearbyPlaces: NearbyPlace[] = useMemo(() => nearbyQuery.data ?? [], [nearbyQuery.data]);
   const placeMarkers: HotelMarker[] = useMemo(
-    () => nearbyPlaces.map((p) => ({ id: p.id, lng: p.lng, lat: p.lat, label: p.name, data: { address: p.address, photoUrl: p.photoUrl } })),
-    [nearbyPlaces],
+    () => nearbyPlaces.map((p) => ({ id: p.id, lng: p.lng, lat: p.lat, label: p.name, data: { address: p.address, photoUrl: p.photoUrl }, lodging: nearbyCategory === 'hotels' })),
+    [nearbyPlaces, nearbyCategory],
   );
 
   function openPlacesForDay(date: string) {
     setAddToDay(date);
-    setHotelSearchOn(false);
+    setMapExpanded(true);
+  }
+
+  // Flights section → the traveller types a flight in by hand.
+  const [addingFlight, setAddingFlight] = useState(false);
+  // Lodging section → the saved stay whose spending form is open.
+  const [spendFormFor, setSpendFormFor] = useState<string | null>(null);
+  // Which hand-entered flight's price is open for editing.
+  const [priceFormFor, setPriceFormFor] = useState<string | null>(null);
+
+  // Lodging section → the map's Places panel filtered to hotels.
+  function openHotelsOnMap() {
+    setAddToDay(null);
+    setNearbyCategory('hotels');
     setMapExpanded(true);
   }
 
   function addNearbyPlace(place: NearbyPlace) {
     if (!trip) return;
+    // Hotels go to the saved stays under Lodging, not the itinerary.
+    if (nearbyCategory === 'hotels') {
+      addBookmark({
+        type: 'hotel',
+        title: place.name,
+        item_id: placeHotelItemId(place.id),
+        data: hotelBookmarkFromPlace(place, trip.start_date, trip.end_date),
+      });
+      return;
+    }
     const id = addActivity(trip.id, place.name, place.address, { lat: place.lat, lng: place.lng });
     // Same-tick updaters run in order, so the pool activity exists when it's scheduled.
     if (addToDay) scheduleActivityFromPool(trip.id, addToDay, id);
@@ -346,12 +323,6 @@ export default function TripDetailPage() {
     }
     setAddedPlaceIds((prev) => new Set(prev).add(place.id));
   }
-
-  const handleHotelMarkerClick = (id: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sr = hotelResults.find((r: any) => (r.accommodation?.id ?? r.id) === id);
-    if (sr) setHotelDetail(sr);
-  };
 
   // ── Per-day route on the map (one day at a time) ─────────────────────────
   const [routeDay, setRouteDay] = useState<string | null>(null);
@@ -380,10 +351,11 @@ export default function TripDetailPage() {
   });
   const routeGeometry: RouteGeometry | null = directionsQuery.data?.geometry ?? null;
 
-  // Booked flights: local state (persisting is a future enhancement).
-  const [bookedFlights, setBookedFlights] = useState<Set<string>>(new Set());
-  const toggleBookedFlight = (id: string) =>
-    setBookedFlights((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Booked flights save with the flight.
+  const toggleBookedFlight = (id: string) => {
+    const bm = flights.find((f) => f.id === id);
+    if (bm) updateBookmark(id, { booked: !bm.booked });
+  };
 
   // Booked hotels persist on the bookmark with their stay dates, defaulting to the
   // whole trip; the stay then shows on each itinerary day it covers.
@@ -395,6 +367,9 @@ export default function TripDetailPage() {
     updateBookmark(id, {
       booking: bm.booking ? undefined : { check_in: trip.start_date, check_out: trip.end_date },
     });
+    // Marking a stay booked opens "what you spent" right away; unbooking closes it.
+    if (!bm.booking && !bm.spend) setSpendFormFor(id);
+    else if (bm.booking) setSpendFormFor((cur) => (cur === id ? null : cur));
   }
   function setHotelBookingDate(id: string, field: 'check_in' | 'check_out', value: string) {
     const bm = hotels.find((h) => h.id === id);
@@ -445,8 +420,6 @@ export default function TripDetailPage() {
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [flyFrom, setFlyFrom] = useState<{ x: number; y: number; key: number } | null>(null);
   // Per-pin "Add to trip" button state while the activity + its photo save.
-  const [addingPinId, setAddingPinId] = useState<string | null>(null);
-  const [addedPinId, setAddedPinId] = useState<string | null>(null);
   function playAddedAnimation(activityId: string, origin: { x: number; y: number }) {
     setJustAddedId(activityId);
     setFlyFrom({ ...origin, key: Date.now() });
@@ -587,6 +560,10 @@ export default function TripDetailPage() {
     const storedAddress = placeInfo?.address || coords;
     const photoUrl = placeInfo?.photoUrl;
 
+    // A hotel pin is saved under Lodging, never as an itinerary stop.
+    const placeId = pin.id.startsWith('place:') ? pin.id.slice('place:'.length) : `${pin.lng},${pin.lat}`;
+    const isStay = hotels.some((h) => h.item_id === placeHotelItemId(placeId));
+
     const tuck = (
       <>
         {photoUrl ? (
@@ -627,14 +604,38 @@ export default function TripDetailPage() {
             </p>
           )}
 
+          {pin.lodging ? (
           <button
             type="button"
-            disabled={addingPinId === pin.id}
+            disabled={isStay}
             onClick={async (e) => {
-              if (!trip || addingPinId === pin.id) return;
+              if (!trip) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const name = pin.label || 'Pin';
-              setAddingPinId(pin.id);
+              playAddedAnimation(placeHotelItemId(placeId), { x: rect.left + rect.width / 2, y: rect.top });
+              actions.close();
+              const url = photoUrl || await trpc.places.getPhoto.query({ name, address: coords }).catch(() => null);
+              addBookmark({
+                type: 'hotel',
+                title: name,
+                item_id: placeHotelItemId(placeId),
+                data: hotelBookmarkFromPlace(
+                  { id: placeId, name, address: storedAddress, lat: pin.lat, lng: pin.lng, photoUrl: url },
+                  trip.start_date, trip.end_date,
+                ),
+              });
+            }}
+            className={btn('value', 'md', 'w-full text-xs! disabled:opacity-100')}
+          >
+            {isStay ? 'Added ✓' : 'Add to stays'}
+          </button>
+          ) : (
+          <button
+            type="button"
+            onClick={async (e) => {
+              if (!trip) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const name = pin.label || 'Pin';
               const activityId = addActivity(trip.id, name, storedAddress, {
                 lat: pin.lat, lng: pin.lng, pin_id: actions.isSaved ? pin.id : undefined,
               });
@@ -644,38 +645,20 @@ export default function TripDetailPage() {
                 ? patchItineraryActivity(trip.id, addToDay, activityId, { photo_url: url })
                 : patchActivity(trip.id, activityId, { photo_url: url });
               playAddedAnimation(activityId, { x: rect.left + rect.width / 2, y: rect.top });
+              // Added — close the card so its photo doesn't stay over the map.
+              actions.close();
               try {
-                if (photoUrl) {
-                  patchPhoto(photoUrl);
-                } else {
-                  const url = await trpc.places.getPhoto.query({ name, address: coords });
-                  if (url) patchPhoto(url);
-                }
+                const url = photoUrl || await trpc.places.getPhoto.query({ name, address: coords });
+                if (url) patchPhoto(url);
               } catch {
                 /* photo is best-effort — the activity is already saved */
-              } finally {
-                setAddingPinId((cur) => (cur === pin.id ? null : cur));
-                setAddedPinId(pin.id);
-                window.setTimeout(() => setAddedPinId((cur) => (cur === pin.id ? null : cur)), 1400);
               }
             }}
-            className={btn('value', 'md', 'w-full text-xs! disabled:opacity-100')}
+            className={btn('value', 'md', 'w-full text-xs!')}
           >
-            {addingPinId === pin.id ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="cv-pxspin" aria-hidden /> Adding…
-              </span>
-            ) : addedPinId === pin.id ? (
-              <span className="inline-flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none" aria-hidden>
-                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Added
-              </span>
-            ) : (
-              'Add to trip'
-            )}
+            Add to trip
           </button>
+          )}
 
           {/* Saved-pin search area — a pin kept in the trip marks a default-radius area. */}
           {actions.isSaved ? (
@@ -715,22 +698,6 @@ export default function TripDetailPage() {
   const nights = nightsBetween(trip.start_date, trip.end_date);
   const days = tripDays(trip.start_date, trip.end_date);
 
-  // Route day / hotel-search toggle — shared by the inline and expanded maps.
-  const hotelSearchToggle = (
-      <button
-        type="button"
-        role="switch"
-        aria-checked={hotelSearchOn}
-        onClick={() => setHotelSearchOn((v) => !v)}
-        className={`min-h-11 flex items-center gap-2 text-[11px] font-semibold ${ink}`}
-      >
-        Hotel search
-        <span className={`relative w-9 h-5 rounded-full transition-colors ${hotelSearchOn ? 'bg-lime-500' : isDark ? 'bg-gph-dark-line' : 'bg-gray-300'}`}>
-          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${hotelSearchOn ? 'translate-x-4' : ''}`} />
-        </span>
-      </button>
-  );
-
   const mapControls = trip ? (
     <div className="mb-2.5 flex flex-col gap-2" data-testid="map-controls">
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -767,7 +734,7 @@ export default function TripDetailPage() {
 
   const allItineraryActivities = days.flatMap((d) => (trip.itinerary_days ?? {})[d] ?? []);
   const totalStops = allItineraryActivities.length;
-  const bookedFlightCount = bookedFlights.size;
+  const bookedFlightCount = flights.filter((f) => f.booked).length;
   const bookedHotelCount = bookedHotelList.length;
 
   // Chip for section rail
@@ -1282,6 +1249,7 @@ export default function TripDetailPage() {
                               }`}
                             />
                           </div>
+                          {!isPlaceHotel(h.data) && (
                           <button
                             type="button"
                             onClick={() => setHotelDetail(h.data)}
@@ -1289,6 +1257,7 @@ export default function TripDetailPage() {
                           >
                             Hotel details & points →
                           </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1522,13 +1491,9 @@ export default function TripDetailPage() {
                 enableSearch
                 enablePoiPopup
                 showPinTabs
-                pinTabsAction={hotelSearchToggle}
                 draggableMarkers
                 renderPinCard={renderTripPinCard}
                 zoomControls="hover-buttons"
-                hotelMarkers={hotelMarkers}
-                onHotelMarkerClick={handleHotelMarkerClick}
-                highlightedHotelId={highlightedHotelId}
                 onViewportSearch={handleViewportSearch}
                 routeStops={routeStops}
                 routeGeometry={routeGeometry}
@@ -1541,8 +1506,10 @@ export default function TripDetailPage() {
           </div>
 
           {/* Expanded map overlay */}
-          {mapExpanded && (
-            <div className="fixed inset-0 z-50 flex flex-col" style={{ background: isDark ? '#0a0a0b' : '#111827' }}>
+          {/* Portalled to <body>: inside this sidebar its z-index is trapped, and positioned
+              content further down the page (saved stay photos) paints over the map. */}
+          {mapExpanded && createPortal(
+            <div data-testid="map-overlay" role="dialog" aria-modal="true" aria-label="Expanded map" className="fixed inset-0 z-50 flex flex-col font-sans" style={{ background: isDark ? '#0a0a0b' : '#111827' }}>
               {/* Overlay header */}
               <div className={`flex items-center justify-between px-5 py-3 shrink-0 border-b ${
                 isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'
@@ -1567,65 +1534,8 @@ export default function TripDetailPage() {
               <div className={`shrink-0 px-5 pt-3 border-b ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>{mapControls}</div>
               {/* Results panel (left) + full map (right) */}
               <div className="flex-1 flex min-h-0">
-                {hotelSearch && (
-                  <aside className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
-                    <div className={`shrink-0 px-4 py-2 border-b ${dividerCls}`} role="tablist" aria-label="Results type">
-                      <div className={`flex p-0.5 rounded-lg ${isDark ? 'bg-gph-dark-linesoft' : 'bg-gray-100'}`}>
-                        {([['places', 'Places', false], ['hotels', 'Hotels', true]] as const).map(([id, label, on]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            role="tab"
-                            aria-selected={hotelSearchOn === on}
-                            onClick={() => setHotelSearchOn(on)}
-                            className={`flex-1 min-h-11 rounded-md text-xs font-semibold transition-colors ${
-                              hotelSearchOn === on
-                                ? isDark ? 'bg-gph-dark-card text-gph-dark-ink shadow-sm' : 'bg-white text-gray-900 shadow-sm'
-                                : isDark ? 'text-gph-dark-muted' : 'text-gray-700'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {hotelSearchOn ? (
-                      <>
-                    <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
-                      <p className={`text-[10px] font-mono font-bold uppercase tracking-widest ${muted}`}>
-                        Hotels in this area
-                      </p>
-                      <p className={`text-xs mt-0.5 ${muted}`}>
-                        {hotelSearching ? 'Searching…' : `${hotelResults.length} stay${hotelResults.length === 1 ? '' : 's'} · ${trip.start_date} → ${trip.end_date}`}
-                      </p>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-                      {hotelSearching ? (
-                        <HotelsLoading />
-                      ) : hotelResults.length === 0 ? (
-                        <p className={`text-xs py-10 text-center ${muted}`}>No stays found for this area on your dates.</p>
-                      ) : (
-                        hotelResults.map((sr) => {
-                          const accId: string = sr.accommodation?.id ?? sr.id;
-                          const saved = hotels.some((h) => h.item_id === accId);
-                          return (
-                            <MapHotelCard
-                              key={sr.id}
-                              searchResult={sr}
-                              active={highlightedHotelId === accId}
-                              saved={saved}
-                              onOpen={() => setHotelDetail(sr)}
-                              onAdd={() => addBookmark({ type: 'hotel', title: sr.accommodation?.name ?? 'Hotel', data: sr, item_id: accId })}
-                              onHoverStart={() => setHighlightedHotelId(accId)}
-                              onHoverEnd={() => setHighlightedHotelId((cur) => (cur === accId ? null : cur))}
-                            />
-                          );
-                        })
-                      )}
-                    </div>
-                      </>
-                    ) : (
-                      <>
+                {mapArea && (
+                  <aside aria-label="Places near the map" className={`w-96 shrink-0 flex flex-col border-r overflow-hidden ${isDark ? 'bg-gph-dark-card border-gph-dark-line' : 'bg-white border-gray-200'}`}>
                     <div className={`shrink-0 px-4 py-3 border-b ${dividerCls}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1672,8 +1582,12 @@ export default function TripDetailPage() {
                             key={p.id}
                             place={p}
                             active={highlightedHotelId === p.id || selectedPlaceId === p.id}
-                            added={addedPlaceIds.has(p.id)}
-                            addLabel={addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Add to trip'}
+                            added={nearbyCategory === 'hotels'
+                              ? hotels.some((h) => h.item_id === placeHotelItemId(p.id))
+                              : addedPlaceIds.has(p.id)}
+                            addLabel={nearbyCategory === 'hotels'
+                              ? 'Add to stays'
+                              : addToDay ? `Add to Day ${days.indexOf(addToDay) + 1}` : 'Add to trip'}
                             onAdd={() => addNearbyPlace(p)}
                             onSelect={() => setSelectedPlaceId(p.id)}
                             onHoverStart={() => setHighlightedHotelId(p.id)}
@@ -1682,8 +1596,6 @@ export default function TripDetailPage() {
                         ))
                       )}
                     </div>
-                      </>
-                    )}
                   </aside>
                 )}
 
@@ -1704,9 +1616,9 @@ export default function TripDetailPage() {
                     draggableMarkers
                     renderPinCard={renderTripPinCard}
                     zoomControls="hover-buttons"
-                    hotelMarkers={hotelSearchOn ? hotelMarkers : placeMarkers}
-                    onHotelMarkerClick={hotelSearchOn ? handleHotelMarkerClick : (id) => { setHighlightedHotelId(id); setSelectedPlaceId(id); }}
-                    highlightedHotelId={hotelSearchOn ? highlightedHotelId : (highlightedHotelId ?? selectedPlaceId)}
+                    hotelMarkers={placeMarkers}
+                    onHotelMarkerClick={(id) => { setHighlightedHotelId(id); setSelectedPlaceId(id); }}
+                    highlightedHotelId={highlightedHotelId ?? selectedPlaceId}
                     onViewportSearch={handleViewportSearch}
                     routeStops={routeStops}
                     routeGeometry={routeGeometry}
@@ -1717,7 +1629,8 @@ export default function TripDetailPage() {
                   />
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
 
           {/* Weather — placeholder */}
@@ -1747,8 +1660,21 @@ export default function TripDetailPage() {
         <SectionHead
           isDark={isDark}
           label={`Flights · ${flights.length} saved · ${bookedFlightCount} booked`}
-          title="Flights you've shortlisted"
-          right={
+          title="Flights you've saved"
+          right={!flightSearchEnabled ? (
+            addingFlight ? undefined : (
+              <button
+                type="button"
+                onClick={() => setAddingFlight(true)}
+                data-testid="add-flight"
+                className={`min-h-11 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+                  isDark ? 'border-gph-dark-line text-gph-dark-ink hover:bg-gph-dark-linesoft' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                + Add flight
+              </button>
+            )
+          ) : (
             <Link
               href={`/?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
               className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
@@ -1757,42 +1683,81 @@ export default function TripDetailPage() {
             >
               + Search more
             </Link>
-          }
+          )}
         />
-        <div className={`px-6 pb-10 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
-          {flights.length === 0 ? (
+        <div className={`px-6 pb-10 flex flex-col gap-3 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
+          {addingFlight && (
+            <ManualFlightForm
+              startDate={trip.start_date}
+              endDate={trip.end_date}
+              onCancel={() => setAddingFlight(false)}
+              onSave={(offer, title) => {
+                addBookmark({ type: 'flight', title, data: offer, item_id: offer.id });
+                setAddingFlight(false);
+              }}
+            />
+          )}
+          {flights.length === 0 ? (addingFlight ? null : (
             <div className={`rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-14 gap-3 ${isDark ? 'border-gph-dark-line' : 'border-gray-200'}`}>
               <svg className="w-8 h-8 opacity-20" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
               </svg>
               <p className={`text-sm font-semibold ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>No flights saved yet</p>
-              <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a flight from search to save it here</p>
-              <Link
-                href={`/flights?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
-                className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
-              >
-                Search flights →
-              </Link>
+              {flightSearchEnabled ? (
+                <>
+                  <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a flight from search to save it here</p>
+                  <Link
+                    href={`/flights?destination=${encodeURIComponent(trip.destination)}&departDate=${trip.start_date}&returnDate=${trip.end_date}&tripType=roundtrip`}
+                    className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+                  >
+                    Search flights →
+                  </Link>
+                </>
+              ) : (
+                <>
+                <p className={`text-xs text-center max-w-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Add the flights you booked or are thinking about, with what you paid</p>
+                <button
+                  type="button"
+                  onClick={() => setAddingFlight(true)}
+                  className="min-h-11 px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+                >
+                  Add a flight →
+                </button>
+              </>
+              )}
             </div>
-          ) : (
+          )) : (
             <div className="flex flex-col gap-3">
               {flights.map((bm) => (
-                <div key={bm.id} className={`rounded-xl border overflow-hidden transition-colors ${
-                  bookedFlights.has(bm.id)
+                <div key={bm.id} data-testid="saved-flight" className={`rounded-xl border overflow-hidden transition-colors ${
+                  !!bm.booked
                     ? isDark ? 'border-cv-blue-600 bg-cv-blue-950/30' : 'border-cv-blue-600 bg-cv-blue-50'
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
-                    <FlightCard offer={bm.data} />
+                    <FlightCard
+                      offer={bm.data}
+                      onEditPrice={isManualFlight(bm.data) && priceFormFor !== bm.id ? () => setPriceFormFor(bm.id) : undefined}
+                    />
                   </div>
+                  {priceFormFor === bm.id && (
+                    <div className={`px-4 py-4 border-t ${dividerCls}`}>
+                      <FlightPriceForm
+                        initial={parseFloat(bm.data?.total_amount ?? '') || undefined}
+                        onCancel={() => setPriceFormFor(null)}
+                        onSave={(price) => { updateBookmark(bm.id, { data: withPricePaid(bm.data, price) }); setPriceFormFor(null); }}
+                      />
+                    </div>
+                  )}
                   <div className={`flex items-center justify-between px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex items-center gap-2">
-                      <BookedToggle booked={bookedFlights.has(bm.id)} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
-                      <span className={`text-[10px] font-mono font-semibold ${muted}`}>Pts compare coming soon</span>
+                      <BookedToggle booked={!!bm.booked} onClick={() => toggleBookedFlight(bm.id)} isDark={isDark} />
+                      {!isManualFlight(bm.data) && <span className={`text-[10px] font-mono font-semibold ${muted}`}>Pts compare coming soon</span>}
                     </div>
                     <button
-                      onClick={() => {}}
-                      className={`text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-400 hover:text-red-500'}`}
+                      type="button"
+                      onClick={() => removeBookmark(bm.id)}
+                      className={`min-h-11 text-xs font-medium transition-colors ${isDark ? 'text-gph-dark-muted hover:text-red-400' : 'text-gray-600 hover:text-red-600'}`}
                     >
                       Remove
                     </button>
@@ -1809,33 +1774,35 @@ export default function TripDetailPage() {
         <SectionHead
           isDark={isDark}
           label={`Lodging · ${hotels.length} saved · ${bookedHotelCount} booked`}
-          title="Stays you've shortlisted"
+          title="Where you're staying"
           right={
-            <Link
-              href={`/hotels?destination=${encodeURIComponent(trip.destination)}&lat=${trip.destination_lat ?? ''}&lng=${trip.destination_lng ?? ''}&checkIn=${trip.start_date}&checkOut=${trip.end_date}&adults=${trip.travelers.adults}&children=${trip.travelers.children}`}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+            <button
+              type="button"
+              onClick={openHotelsOnMap}
+              data-testid="find-hotels-on-map"
+              className={`min-h-11 flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
                 isDark ? 'border-gph-dark-line text-gph-dark-ink hover:bg-gph-dark-linesoft' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
               }`}
             >
-              + Search more
-            </Link>
+              Find hotels on the map
+            </button>
           }
         />
         <div className={`px-6 pb-10 ${isDark ? 'bg-gph-dark-card' : 'bg-white'}`}>
-          {/* Hotel-mode search results are highlighted on the map (not listed here). */}
           {hotels.length === 0 ? (
             <div className={`rounded-xl border-2 border-dashed flex flex-col items-center justify-center py-14 gap-3 ${isDark ? 'border-gph-dark-line' : 'border-gray-200'}`}>
               <svg className="w-8 h-8 opacity-20" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
               </svg>
               <p className={`text-sm font-semibold ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>No hotels saved yet</p>
-              <p className={`text-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Heart a hotel from search to save it here</p>
-              <Link
-                href={`/hotels?destination=${encodeURIComponent(trip.destination)}&lat=${trip.destination_lat ?? ''}&lng=${trip.destination_lng ?? ''}&checkIn=${trip.start_date}&checkOut=${trip.end_date}&adults=${trip.travelers.adults}`}
-                className="px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
+              <p className={`text-xs text-center max-w-xs ${isDark ? 'text-gph-dark-muted' : 'text-gray-600'}`}>Find a hotel on the map, add it to a day, and enter the price you found on that stop</p>
+              <button
+                type="button"
+                onClick={openHotelsOnMap}
+                className="min-h-11 px-4 py-2 rounded-lg bg-lime-500 hover:bg-lime-400 text-black text-xs font-bold transition-colors"
               >
-                Search hotels →
-              </Link>
+                Find hotels on the map →
+              </button>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -1846,8 +1813,37 @@ export default function TripDetailPage() {
                     : isDark ? 'border-gph-dark-line' : 'border-gray-200'
                 }`}>
                   <div className="p-4">
-                    <HotelCard searchResult={bm.data} defaultCollapsed onOpenDetail={setHotelDetail} />
+                    {/* What you spent belongs to a booked stay, so it only shows once Booked is ticked. */}
+                    <HotelCard
+                      searchResult={bm.data}
+                      defaultCollapsed
+                      onOpenDetail={isPlaceHotel(bm.data) ? undefined : setHotelDetail}
+                      paid={bm.booking && spendFormFor !== bm.id ? {
+                        ...(bm.spend ? staySpendParts(bm.spend) : { amount: null }),
+                        action: (
+                          <button
+                            type="button"
+                            onClick={() => setSpendFormFor(bm.id)}
+                            aria-label={`${bm.spend ? 'Edit' : 'Add'} what you spent at ${bm.title}`}
+                            className={`min-h-11 px-2 md:px-0 text-xs font-semibold underline-offset-2 hover:underline ${isDark ? 'text-cv-lime-400' : 'text-cv-lime-700'}`}
+                          >
+                            {bm.spend ? 'Edit price' : 'Add price'}
+                          </button>
+                        ),
+                      } : undefined}
+                    />
                   </div>
+                  {bm.booking && spendFormFor === bm.id && (
+                    <div className={`px-4 py-4 border-t ${dividerCls}`}>
+                      <StaySpendForm
+                        hotelName={bm.title}
+                        initial={bm.spend}
+                        defaultNights={bm.booking ? nightsBetween(bm.booking.check_in, bm.booking.check_out) : nights}
+                        onCancel={() => setSpendFormFor(null)}
+                        onSave={(spend) => { updateBookmark(bm.id, { spend }); setSpendFormFor(null); }}
+                      />
+                    </div>
+                  )}
                   <div className={`flex flex-wrap items-center justify-between gap-y-2 px-4 py-3 border-t ${dividerCls}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       <BookedToggle booked={!!bm.booking} onClick={() => toggleBookedHotel(bm.id)} isDark={isDark} />
@@ -1880,13 +1876,15 @@ export default function TripDetailPage() {
                           />
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setHotelDetail(bm.data)}
-                        className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
-                      >
-                        Compare points →
-                      </button>
+                      {!isPlaceHotel(bm.data) && (
+                        <button
+                          type="button"
+                          onClick={() => setHotelDetail(bm.data)}
+                          className={`text-xs font-semibold transition-colors ${isDark ? 'text-cv-lime-400 hover:text-cv-lime-500' : 'text-cv-lime-700 hover:underline'}`}
+                        >
+                          Compare points →
+                        </button>
+                      )}
                     </div>
                     <button
                       onClick={() => removeBookmark(bm.id)}

@@ -1,8 +1,5 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest';
 
-vi.mock('@/lib/duffel', () => ({
-  duffel: { offerRequests: { create: vi.fn() }, stays: { search: vi.fn() } },
-}));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: vi.fn() }));
 vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), del: vi.fn() } }));

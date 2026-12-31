@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { MOBILE, expectNoHorizontalScroll, swipe, tabBar } from '../utils/mobile-helpers';
+import { SEARCH_ON } from '../utils/price-search';
+
+test.skip(!SEARCH_ON, 'Price search is off (ui:search)');
 
 function futureDate(daysFromNow: number): string {
   const d = new Date();

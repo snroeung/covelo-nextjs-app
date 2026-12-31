@@ -1,11 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { MOBILE } from '../utils/mobile-helpers';
+import { SEARCH_ON, HOTELS_ON, FLIGHTS_ON } from '../utils/price-search';
 
 // iOS Safari zooms in on a focused control under 16px and stays zoomed after
 // blur. Every visible text control on a phone must therefore be ≥16px.
 
-const ROUTES = ['/search', '/hotels', '/flights', '/discover/board', '/offers'];
+const ROUTES = [
+  ...(SEARCH_ON ? ['/search'] : []),
+  ...(HOTELS_ON ? ['/hotels'] : []),
+  ...(FLIGHTS_ON ? ['/flights'] : []),
+  '/discover/board',
+  '/offers',
+];
 
 const CONTROLS =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="hidden"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -40,7 +47,7 @@ test.describe('Form controls do not trigger focus zoom — phone', () => {
   }
 
   test('viewport keeps pinch zoom available', async ({ page }) => {
-    await page.goto('/search');
+    await page.goto('/offers');
     const content = await page.locator('meta[name="viewport"]').getAttribute('content');
     expect(content).not.toMatch(/maximum-scale|user-scalable=no/);
   });
@@ -48,6 +55,7 @@ test.describe('Form controls do not trigger focus zoom — phone', () => {
 
 test.describe('Form controls keep their own size — desktop', () => {
   test('/hotels controls are not forced to 16px', async ({ page }) => {
+    test.skip(!HOTELS_ON, 'Hotel price search is off (ui:hotels)');
     await page.goto('/hotels');
     await page.waitForLoadState('networkidle').catch(() => {});
     const sizes = await controlFontSizes(page);

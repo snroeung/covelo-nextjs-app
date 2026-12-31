@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { btn } from '@/components/ui/button';
+import { signedInHome } from '@/lib/landing';
 
 // Account CTA: tinted card with a single button to the auth page, plus an
 // inline link to continue browsing (straight to search) without an account.
@@ -18,7 +19,7 @@ export function AccountCta() {
         </div>
         <div className="flex w-full flex-col items-stretch gap-2.5 sm:w-auto sm:items-end">
           <Link href="/auth" className={btn('accent', 'lg', 'min-w-[200px]')}>Sign in or create account</Link>
-          <Link href="/search" className="text-center text-sm font-semibold text-gph-muted underline-offset-2 hover:text-gph-ink hover:underline">
+          <Link href={signedInHome()} className="text-center text-sm font-semibold text-gph-muted underline-offset-2 hover:text-gph-ink hover:underline">
             Continue browsing without an account →
           </Link>
         </div>

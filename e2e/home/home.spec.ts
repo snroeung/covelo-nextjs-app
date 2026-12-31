@@ -1,7 +1,13 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signedInHome } from '../../lib/landing';
+import { SEARCH_ON } from '../utils/price-search';
 
-// The marketing home redirects authenticated users to /search, so these run
+// The walkthrough opens on search while price search is on, otherwise on the board.
+const FIRST_STEP = SEARCH_ON ? /everything in one search/i : /find a community of travelers/i;
+const FIRST_CHAPTER_STEPS = SEARCH_ON ? '06' : '04';
+
+// The marketing home redirects authenticated users to signedInHome(), so these run
 // signed out (no stored auth) with reduced motion for deterministic timing
 // (the intro is immediately dismissible under reduced motion).
 test.use({ storageState: { cookies: [], origins: [] }, reducedMotion: 'reduce' });
@@ -21,7 +27,7 @@ test.describe('Home — / (signed out)', () => {
 
     await expect(intro).toBeHidden();
     await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /everything in one search/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: FIRST_STEP })).toBeVisible();
   });
 
   test('intro does not reappear after it is dismissed (once per session)', async ({ page }) => {
@@ -41,9 +47,9 @@ test.describe('Home — / (signed out)', () => {
 
     // Pause so autoplay does not race the assertions.
     await page.getByRole('button', { name: /pause walkthrough/i }).click();
-    await expect(page.getByText(/STEP 01 \/ 06/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`STEP 01 / ${FIRST_CHAPTER_STEPS}`))).toBeVisible();
     await page.getByRole('button', { name: /next step/i }).click();
-    await expect(page.getByText(/STEP 02 \/ 06/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`STEP 02 / ${FIRST_CHAPTER_STEPS}`))).toBeVisible();
   });
 
   test('controls stay reachable with scroll-snap on a short viewport', async ({ page }) => {
@@ -80,12 +86,12 @@ test.describe('Home — / (signed out)', () => {
     await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
   });
 
-  test('Continue browsing goes straight to search', async ({ page }) => {
+  test('Continue browsing goes straight to the signed-in home', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
 
     await page.getByRole('link', { name: /continue browsing/i }).click();
-    await expect(page).toHaveURL(/\/search/);
+    await expect(page).toHaveURL(new RegExp(signedInHome()));
   });
 
   test('the "What\'s next" roadmap shows the Covelo AI card', async ({ page }) => {
@@ -116,7 +122,7 @@ test.describe('Home — / (signed out)', () => {
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
-    await expect(page.getByRole('heading', { name: /everything in one search/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: FIRST_STEP })).toBeVisible();
 
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);

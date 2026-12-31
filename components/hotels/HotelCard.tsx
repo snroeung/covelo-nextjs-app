@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import { useTheme } from '@/contexts/ThemeContext';
 import { CollectionBanner } from '@/components/offers/CollectionBanner';
 import { TransferBonusBanner } from '@/components/offers/TransferBonusBanner';
@@ -11,8 +13,17 @@ function nightsBetween(checkIn: string, checkOut: string): number {
   return Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / msPerDay);
 }
 
+export interface HotelPaid {
+  /** "$657" or "60,000 points"; null when nothing was entered yet. */
+  amount: string | null;
+  /** "$219 a night · 3 nights" */
+  detail?: string;
+  /** Edit or Add price, beside the figure. */
+  action?: ReactNode;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function HotelCard({ searchResult, onOpenDetail }: { searchResult: any; defaultCollapsed?: boolean; onOpenDetail?: (sr: any) => void }) {
+export function HotelCard({ searchResult, onOpenDetail, paid }: { searchResult: any; defaultCollapsed?: boolean; onOpenDetail?: (sr: any) => void; paid?: HotelPaid }) {
   const { isDark } = useTheme();
 
   const acc         = searchResult.accommodation;
@@ -98,7 +109,26 @@ export function HotelCard({ searchResult, onOpenDetail }: { searchResult: any; d
         {/* Info — phones: a 104px thumbnail beside a compact column, price on the bottom row */}
         <div className={`flex flex-col flex-1 min-w-0 overflow-hidden border-l md:border-l-0 ${dividerCls}`}>
           <div className="flex-1 p-3 md:p-5 overflow-hidden flex flex-col md:block">
-            {/* Cash price — the room-level redemption comparison prices against it */}
+            {/* Cash price — the room-level redemption comparison prices against it. A stay
+                shortlisted from the map has no price, so it shows none. */}
+            {/* What the traveller paid, on a booked stay: right side on web, bottom row on phones. */}
+            {paid && (
+            <div data-testid="hotel-paid" className={`order-last mt-auto pt-2 border-t flex items-center gap-2 md:order-none md:mt-0 md:pt-0 md:border-t-0 md:flex-col md:items-end md:float-right md:ml-4 md:text-right ${dividerCls}`}>
+              <div className="flex flex-col md:items-end">
+                <p className={`text-[9px] md:text-[10px] font-bold font-mono tracking-widest uppercase md:mb-1 ${textMuted}`}>You paid</p>
+                {paid.amount ? (
+                  <>
+                    <p className={`text-[17px] md:text-xl font-extrabold tracking-tight leading-none ${textPrimary}`}>{paid.amount}</p>
+                    {paid.detail && <p className={`text-[11px] md:text-xs mt-0.5 ${textMuted}`}>{paid.detail}</p>}
+                  </>
+                ) : (
+                  <p className={`text-sm font-semibold ${textMuted}`}>No price added</p>
+                )}
+              </div>
+              {paid.action && <div className="ml-auto md:ml-0">{paid.action}</div>}
+            </div>
+            )}
+            {!paid && totalAmount > 0 && (
             <div className={`order-last mt-auto pt-2 border-t flex items-baseline gap-2 md:order-none md:mt-0 md:pt-0 md:border-t-0 md:block md:float-right md:ml-4 md:text-right ${dividerCls}`}>
               <p className={`text-[9px] md:text-[10px] font-bold font-mono tracking-widest uppercase md:mb-1 ${textMuted}`}>
                 From
@@ -108,6 +138,7 @@ export function HotelCard({ searchResult, onOpenDetail }: { searchResult: any; d
               </p>
               <p className={`ml-auto md:ml-0 text-[11px] md:text-xs md:mt-0.5 whitespace-nowrap ${textMuted}`}>{fmtMoney(perNight)}/night</p>
             </div>
+            )}
 
             {/* Hotel class stars */}
             <div className="flex items-center gap-2 mb-1 md:mb-1.5 order-2 md:order-none">

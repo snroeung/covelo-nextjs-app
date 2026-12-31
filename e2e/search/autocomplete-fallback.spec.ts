@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { stubLocationHealth as stubHealth, stubTrpcQuery } from '../utils/admin-helpers';
+import { SEARCH_ON, HOTELS_ON, FLIGHTS_ON } from '../utils/price-search';
+
+test.skip(!SEARCH_ON || !FLIGHTS_ON || !HOTELS_ON, 'Price search is off (ui:search)');
 
 function futureDate(daysFromNow: number): string {
   const d = new Date();

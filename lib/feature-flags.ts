@@ -21,15 +21,10 @@ export type FlagName =
   | "api:reports"
   | "api:board"
   // External integrations — scoped per API surface
-  | "integration:duffel:flights"
-  | "integration:duffel:stays"
-  | "integration:hotelbeds:stays"
   | "integration:google-places:places"
   | "integration:google-places:reviews"
   | "integration:mapbox"
   | "integration:google-routes"
-  | "integration:redis:stays"
-  | "integration:redis:flights"
   | "integration:redis:places"
   | "integration:redis:offers"
   | "integration:redis:portal-data"
@@ -48,25 +43,22 @@ interface FlagDef {
 // "beta"       → main branch preview deployments
 // "production" → covelo.app (production branch)
 const FLAGS_CONFIG: Record<FlagName, FlagDef> = {
-  "ui:hotels":                 { enabledIn: ["local", "beta",], description: "/hotels page" },
-  "ui:flights":                { enabledIn: ["local", "beta", "production"], description: "/flights page" },
-  "ui:search":                 { enabledIn: ["local", "beta", "production"], description: "/search hub page" },
+  // Price search is off everywhere: no flight/hotel price source is connected (Duffel and
+  // HotelBeds were removed). Page code stays so a future source can switch these back on.
+  "ui:hotels":                 { enabledIn: [], description: "/hotels page (off: no price source)" },
+  "ui:flights":                { enabledIn: [], description: "/flights page (off: no price source)" },
+  "ui:search":                 { enabledIn: [], description: "/search hub page (off: no price source)" },
   "ui:trip-planner":           { enabledIn: ["local", "beta", "production"], description: "/trip-planner pages" },
 
-  "api:stays":                 { enabledIn: ["local", "beta", "production"], description: "stays tRPC router" },
-  "api:flights":               { enabledIn: ["local", "beta", "production"], description: "flights tRPC router" },
+  "api:stays":                 { enabledIn: [], description: "stays tRPC router (off: no price source)" },
+  "api:flights":               { enabledIn: [], description: "flights tRPC router (off: no price source)" },
   "api:places":                { enabledIn: ["local", "beta", "production"], description: "places tRPC router" },
   "api:health":                { enabledIn: ["local", "beta", "production"], description: "health tRPC router — location-service reachability for the unavailable banner" },
 
-  "integration:duffel:flights":        { enabledIn: ["local", "beta", "production"], description: "Duffel API — flights router" },
-  "integration:duffel:stays":          { enabledIn: ["local", "beta", "production"], description: "Duffel API — stays router" },
-  "integration:hotelbeds:stays":       { enabledIn: ["local", "beta", "production"], description: "HotelBeds API — stays router" },
   "integration:google-places:places":  { enabledIn: ["local", "beta", "production"], description: "Google Places API (New) — places router (autocomplete, details, photos)" },
   "integration:google-places:reviews": { enabledIn: ["local", "beta", "production"], description: "Google Places API (New) — paid hotel reviews (Place Details Enterprise + Atmosphere)" },
   "integration:mapbox":                { enabledIn: ["local", "beta", "production"], description: "Mapbox forward geocoding — text→coords fallback when Google Places autocomplete fails (places.geocode)" },
   "integration:google-routes":        { enabledIn: ["local", "beta", "production"], description: "Google Routes API — travel time between itinerary stops (places.travelTime)" },
-  "integration:redis:stays":           { enabledIn: ["local", "beta", "production"], description: "Redis caching — stays router" },
-  "integration:redis:flights":         { enabledIn: ["local", "beta", "production"], description: "Redis caching — flights router" },
   "integration:redis:places":          { enabledIn: ["local", "beta", "production"], description: "Redis caching — places lib" },
   "integration:redis:offers":          { enabledIn: ["local", "beta", "production"], description: "Redis caching — offers router" },
   "integration:supabase":              { enabledIn: ["local", "beta", "production"], description: "Supabase (auth — keep always-on)" },
