@@ -20,7 +20,7 @@ const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-mu
 
 export function CardsPage() {
   const { data, isError, isFetching, isPaused, refetch } = useCardCatalog();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { selectedCards } = useSelectedCards();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [mineOnly, setMineOnly] = useState(false);
@@ -35,6 +35,11 @@ export function CardsPage() {
   const selected = cards.find((c) => c.id === selectedId) ?? cards[0];
   const open = cards.find((c) => c.id === openId);
 
+  function showMine(on: boolean) {
+    setMineOnly(on);
+    setPicking(false);
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 pt-5 pb-12 md:px-6 md:pt-8">
       <div className="flex items-end justify-between gap-4 md:border-b-2 md:border-gph-ink md:pb-4">
@@ -44,13 +49,13 @@ export function CardsPage() {
           <p className="mt-2.5 hidden text-[15px] text-gph-muted md:block">Pick a card to see its biggest features.</p>
         </div>
         <label className="hidden min-h-11 cursor-pointer items-center gap-2 text-[13px] font-semibold text-gph-ink md:flex">
-          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="h-[18px] w-[18px] accent-cv-green-800" />
+          <input type="checkbox" checked={mineOnly} onChange={(e) => showMine(e.target.checked)} className="h-[18px] w-[18px] accent-cv-green-800" />
           My cards only
         </label>
         <button
           type="button"
           aria-pressed={mineOnly}
-          onClick={() => setMineOnly((m) => !m)}
+          onClick={() => showMine(!mineOnly)}
           className={`min-h-11 rounded-full border px-4 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-gph-ink md:hidden ${
             mineOnly ? 'border-gph-ink bg-gph-ink text-gph-card' : 'border-gph-line bg-gph-card text-gph-ink'
           }`}
@@ -64,9 +69,9 @@ export function CardsPage() {
         {picking ? (
           <section aria-label="Add your cards" className="max-w-md rounded-xl border border-gph-line bg-gph-card p-4 [&_button]:min-h-11">
             <CardSelector />
-            {!user && (
+            {!user && !authLoading && (
               <p className="mt-4 text-sm text-gph-muted">
-                <Link href="/auth" className={btn('link')}>Sign in</Link> to keep these for next time.
+                These last until you leave. <Link href="/auth?mode=signin" className={btn('link')}>Sign in</Link> to save cards to your account.
               </p>
             )}
             <button type="button" onClick={() => setPicking(false)} className={btn('primary', 'md', 'mt-4 w-full')}>Done</button>

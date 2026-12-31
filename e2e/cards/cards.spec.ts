@@ -196,6 +196,9 @@ test.describe('Admin — Cards tab', () => {
     page.once('dialog', (d) => d.dismiss());
     await page.getByRole('button', { name: /^Venture X/ }).click();
     await expect(page.getByLabel(/ANNUAL FEE/)).toHaveValue('55');
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByRole('button', { name: 'Offers', exact: true }).click();
+    await expect(page.getByLabel(/ANNUAL FEE/)).toHaveValue('55');
 
     await page.getByLabel(/ANNUAL FEE/).fill('12x');
     await expect(page.getByRole('button', { name: 'Save card' })).toBeDisabled();

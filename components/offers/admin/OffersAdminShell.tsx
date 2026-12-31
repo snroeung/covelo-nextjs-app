@@ -62,6 +62,14 @@ export function OffersAdminShell() {
   const { isDark } = useTheme();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('offers');
+  const [cardsDirty, setCardsDirty] = useState(false);
+
+  /** Section menu: leaving Cards unmounts its editor, so ask before dropping unsaved edits. */
+  function switchTab(key: Tab) {
+    if (key !== tab && cardsDirty && !window.confirm('Discard your unsaved changes?')) return;
+    if (key !== tab) setCardsDirty(false);
+    setTab(key);
+  }
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const closeSections = useCallback(() => setSectionsOpen(false), []);
   const [offerFilter, setOfferFilter] = useState<StatusFilter>('all');
@@ -316,7 +324,7 @@ export function OffersAdminShell() {
       <div className={`px-4 md:px-8 py-3 border-b ${tabBar}`}>
         <div className="max-w-6xl mx-auto hidden md:flex items-center gap-1">
           {SECTION_TABS.map(({ key, label }) => (
-            <button key={key} onClick={() => setTab(key)} className={navTabCls(tab === key)}>
+            <button key={key} onClick={() => switchTab(key)} className={navTabCls(tab === key)}>
               {label}
               {key === 'pending' && pendingBadge}
             </button>
@@ -345,7 +353,7 @@ export function OffersAdminShell() {
               className="-mx-4"
               options={SECTION_TABS.map(({ key, label }) => ({ value: key, label, trailing: key === 'pending' ? pendingBadge : undefined }))}
               value={tab}
-              onSelect={(key) => { setTab(key); closeSections(); }}
+              onSelect={(key) => { switchTab(key); closeSections(); }}
             />
           </BottomSheet>
         </div>
@@ -558,7 +566,7 @@ export function OffersAdminShell() {
           </>
         )}
 
-        {tab === 'cards' && <AdminCardsTab />}
+        {tab === 'cards' && <AdminCardsTab dirty={cardsDirty} onDirtyChange={setCardsDirty} />}
 
         {tab === 'valuations' && (
           <>

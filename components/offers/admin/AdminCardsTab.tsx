@@ -11,7 +11,10 @@ import { ISSUER_LABELS } from '@/lib/discover/offerCopy';
 import { trpc } from '@/lib/trpc-client';
 
 /** Admin → Cards: every card_catalog row on the left, the editor for the picked one on the right. */
-export function AdminCardsTab() {
+export function AdminCardsTab({ dirty, onDirtyChange }: {
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const { data, isLoading, refetch } = useQuery({
     queryKey: cardKeys.adminList,
     queryFn: () => trpc.cards.adminList.query(),
@@ -19,7 +22,6 @@ export function AdminCardsTab() {
   // null = first card, 'new' = the add form
   const [picked, setPicked] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
 
   if (isLoading) {
     return (
@@ -101,7 +103,7 @@ export function AdminCardsTab() {
             key={adding ? 'new' : editing!.id}
             card={editing}
             others={cards.filter((c) => c.id !== editing?.id)}
-            onDirtyChange={setDirty}
+            onDirtyChange={onDirtyChange}
             // Another card may have been picked while this one was saving
             onSaved={(id) => { setPicked((p) => (p === picked ? id : p)); setSavedId(id); }}
             onDiscard={() => setPicked(null)}
