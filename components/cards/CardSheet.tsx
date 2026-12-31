@@ -40,6 +40,8 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
   const flight = useRef<Animation | null>(null);
   const openedWidth = useRef(0);
   const [flipped, setFlipped] = useState(false);
+  // The hint has done its job after the first tap
+  const [tapped, setTapped] = useState(false);
   const [closing, setClosing] = useState(false);
   const [more, setMore] = useState(false);
   const [groupId, setGroupId] = useState<OfferGroup['id'] | null>(null);
@@ -145,7 +147,7 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
               aria-pressed={flipped}
               // Under a long offer list, so out of reach
               inert={!!groupId}
-              onClick={() => setFlipped((f) => !f)}
+              onClick={() => { setTapped(true); setFlipped((f) => !f); }}
               className={`cv-card-flip relative block w-full rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-gph-ink ${flipped ? 'is-flipped' : ''}`}
             >
               <span className="sr-only">Flip card.</span>
@@ -156,8 +158,8 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
 
           {!more && (
             <div className="cv-sheet-brief cv-card-rise">
-              <p className="text-center text-sm text-gph-muted">{flipped ? 'Tap the card to see the front' : 'Tap the card to flip it'}</p>
-              <div className={`cv-card-more mt-3 ${flipped ? 'is-shown' : ''}`}>
+              <p className={`cv-sheet-hint absolute inset-x-0 text-center text-sm text-gph-muted ${tapped ? 'is-gone' : ''}`}>Tap the card to flip it</p>
+              <div className={`cv-card-more ${flipped ? 'is-shown' : ''}`}>
                 <button ref={moreRef} type="button" onClick={() => setMore(true)} className={btn('primary', 'lg', 'w-full!')}>More details</button>
               </div>
             </div>

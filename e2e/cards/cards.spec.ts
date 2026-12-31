@@ -53,6 +53,14 @@ test.describe('Cards — desktop', () => {
     const start = (await venture.boundingBox())!;
     const belowStart = (await below.boundingBox())!;
     await venture.click(EDGE);
+    // It slides, rather than jumping: every frame until it lands
+    const xs = await venture.evaluate((el) => new Promise<number[]>((done) => {
+      const seen: number[] = [];
+      const t0 = performance.now();
+      const step = () => { seen.push(Math.round(el.getBoundingClientRect().x)); if (performance.now() - t0 < 700) requestAnimationFrame(step); else done(seen); };
+      step();
+    }));
+    expect(new Set(xs).size).toBeGreaterThan(5);
     await expect(venture).toHaveAttribute('aria-pressed', 'true');
     const details = page.getByRole('article', { name: 'Venture X' });
     await expect(details.getByText('Annual fee')).toBeVisible();
@@ -279,7 +287,7 @@ test.describe('Cards — phone', () => {
     await expect(sheet.getByText('Tap the card to flip it')).toBeVisible();
     await expect(more).toBeHidden();
     await flip.tap();
-    await expect(sheet.getByText('Tap the card to see the front')).toBeVisible();
+    await expect(sheet.getByText('Tap the card to flip it')).toBeHidden();
     await expect(more).toBeVisible();
     await expect(page.locator('.cv-card-more')).toHaveCSS('opacity', '1');
 
@@ -319,6 +327,7 @@ test.describe('Cards — phone', () => {
     // Turning it face up takes the button away
     await flip.tap();
     await expect(more).toBeHidden();
+    await expect(sheet.getByText('Tap the card to flip it')).toBeHidden();
     await sheet.getByRole('button', { name: 'Done' }).tap();
     await expect(sheet).toHaveCount(0);
   });

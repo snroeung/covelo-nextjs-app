@@ -565,6 +565,9 @@ body {
   animation: cv-card-rise .4s cubic-bezier(.2, .8, .2, 1);
 }
 .cv-sheet-panel.is-tall { top: 68px; }
+/* The flip hint goes on the first tap; the button takes its place */
+.cv-sheet-hint { transition: opacity .2s ease, visibility 0s .2s; }
+.cv-sheet-hint.is-gone { opacity: 0; visibility: hidden; }
 /* Its button comes in once the card has turned over, and leaves quickly */
 .cv-card-more { opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
 .cv-card-more.is-shown { opacity: 1; visibility: visible; transform: none; transition: opacity .6s ease .45s, transform .6s ease .45s, visibility 0s .45s; }
@@ -613,7 +616,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .cv-card-stack > li { position: static; transition: none; }
-  .cv-card-flip, .cv-card-more, .cv-card-more.is-shown, .cv-sheet-pile, .cv-sheet-pile > span, .cv-sheet-panel, .cv-pile > ul > li, .cv-pile > ul > li > button { transition: none; }
+  .cv-card-flip, .cv-sheet-hint, .cv-card-more, .cv-card-more.is-shown, .cv-sheet-pile, .cv-sheet-pile > span, .cv-sheet-panel, .cv-pile > ul > li, .cv-pile > ul > li > button { transition: none; }
   .cv-card-stack.is-parted > li { transform: none; }
   .cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-deal, .cv-sheet-panel, .cv-pile-turn, .cv-card-in { animation: none; }
   .cv-deal { opacity: 1; }
