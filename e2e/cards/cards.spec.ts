@@ -61,6 +61,16 @@ test.describe('Cards — desktop', () => {
     }).toPass();
   });
 
+  test('a signed-in wallet that has not loaded can not be overwritten', async ({ page }) => {
+    await page.route('**/rest/v1/profiles*', (route) => route.abort());
+    await page.addInitScript(() => localStorage.removeItem('milepath_selected_cards'));
+    await page.goto('/cards');
+    await expect(stack(page).getByRole('listitem').nth(1)).toBeVisible();
+    await page.getByLabel('My cards only').check();
+    await expect(page.getByText('Your wallet hasn’t loaded yet.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add your cards' })).toHaveCount(0);
+  });
+
   test('dark mode passes accessibility checks', async ({ page }) => {
     await useDark(page);
     await page.goto('/cards');
@@ -116,6 +126,28 @@ test.describe('Cards — phone', () => {
     await expect(flip).toHaveAttribute('aria-pressed', 'false');
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
+  });
+
+  test('a link in the sheet opens the next page at its top', async ({ page }) => {
+    await page.goto('/cards');
+    await expect(stack(page).getByRole('button').first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // Which cards have a live offer depends on the data: open them until one does
+    const link = page.getByRole('dialog').getByRole('link').first();
+    for (const opener of await stack(page).getByRole('button').all()) {
+      await opener.evaluate((el: HTMLElement) => el.click());
+      await expect(page.getByRole('dialog').getByText('Loading offers')).toHaveCount(0);
+      if (await link.count()) break;
+      await page.keyboard.press('Escape');
+    }
+    test.skip(await link.count() === 0, 'no live offers or tips in this environment');
+    await link.tap();
+    await expect(page).not.toHaveURL(/\/cards$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForTimeout(500); // the old bug scrolled a moment after arrival
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test('scrolling tucks the cards in; pulling down at the top fans them out', async ({ page }) => {

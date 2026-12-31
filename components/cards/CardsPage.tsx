@@ -20,7 +20,9 @@ const MONO = 'font-mono text-[10px] font-extrabold tracking-[0.14em] text-gph-mu
 
 export function CardsPage() {
   const { data, isError, isFetching, isPaused, refetch } = useCardCatalog();
-  const { user, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
+  // Until the profile arrives the wallet looks empty, and picking a card would overwrite the saved ones
+  const walletReady = !authLoading && (!user || !!profile);
   const { selectedCards } = useSelectedCards();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [mineOnly, setMineOnly] = useState(false);
@@ -87,7 +89,7 @@ export function CardsPage() {
           </div>
         ) : !selected ? (
           <p className="py-6 text-sm text-gph-muted">
-            {mineOnly && all.length > 0 ? (
+            {mineOnly && all.length > 0 && !walletReady ? 'Your wallet hasn’t loaded yet.' : mineOnly && all.length > 0 ? (
               <>None of the cards here are in your wallet yet. <button type="button" onClick={() => setPicking(true)} className={btn('link')}>Add your cards</button></>
             ) : 'No cards to show yet.'}
           </p>

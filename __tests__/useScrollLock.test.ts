@@ -13,7 +13,7 @@ describe('page scroll lock', () => {
     main = { style: { overflow: '' } };
     scrollTo.mockClear();
     vi.stubGlobal('document', { body, getElementById: (id: string) => (id === MAIN_SCROLL_ID ? main : null) });
-    vi.stubGlobal('window', { scrollY: 240, scrollTo });
+    vi.stubGlobal('window', { scrollY: 240, scrollTo, location: { pathname: '/cards' } });
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -32,6 +32,14 @@ describe('page scroll lock', () => {
     expect(body.style).toEqual({ position: '', top: '', width: '', overflow: 'auto' });
     expect(main.style.overflow).toBe('scroll');
     expect(scrollTo).toHaveBeenCalledWith(0, 240);
+  });
+
+  it('leaves the scroll alone when a link in the dialog led to another page', () => {
+    lockPage();
+    window.location.pathname = '/offers';
+    unlockPage();
+    expect(body.style.position).toBe('');
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('stays locked until the last of several dialogs closes', () => {
