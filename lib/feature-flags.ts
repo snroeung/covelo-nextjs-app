@@ -7,6 +7,7 @@ export type FlagName =
   | "ui:search"
   | "ui:trip-planner"
   | "ui:discover"
+  | "ui:cards"
   | "ui:settings"
   | "ui:admin"
   | "ui:board"
@@ -17,6 +18,7 @@ export type FlagName =
   | "api:places"
   | "api:health"
   | "api:offers"
+  | "api:cards"
   | "api:portal-data"
   | "api:reports"
   | "api:board"
@@ -27,6 +29,7 @@ export type FlagName =
   | "integration:google-routes"
   | "integration:redis:places"
   | "integration:redis:offers"
+  | "integration:redis:cards"
   | "integration:redis:portal-data"
   | "integration:redis:board"
   | "integration:anthropic:moderation"
@@ -64,7 +67,10 @@ const FLAGS_CONFIG: Record<FlagName, FlagDef> = {
   "integration:supabase":              { enabledIn: ["local", "beta", "production"], description: "Supabase (auth — keep always-on)" },
   "integration:otel":                  { enabledIn: ["local", "beta", "production"], description: "OpenTelemetry tracing export (Vercel Observability) — kill switch for instrumentation.ts" },
 
-  "ui:discover":                       { enabledIn: ["local", "beta", "production"], description: "/discover page" },
+  "ui:discover":                       { enabledIn: ["local", "beta", "production"], description: "/discover page (home for signed-in users) and /offers" },
+  "ui:cards":                          { enabledIn: ["local", "beta", "production"], description: "/cards card guide" },
+  "api:cards":                         { enabledIn: ["local", "beta", "production"], description: "cards tRPC router (card_catalog)" },
+  "integration:redis:cards":           { enabledIn: ["local", "beta", "production"], description: "Redis caching — cards router" },
   "ui:settings":                       { enabledIn: ["local", "beta", "production"], description: "/settings page" },
   "ui:admin":                          { enabledIn: ["local", "beta", "production"], description: "/admin page" },
   "api:offers":                        { enabledIn: ["local", "beta", "production"], description: "offers tRPC router" },

@@ -6,6 +6,7 @@ import { offersRouter } from "@/server/routers/offers";
 import { portalDataRouter } from "@/server/routers/portalData";
 import { reportsRouter } from "@/server/routers/reports";
 import { boardRouter } from "@/server/routers/board";
+import { cardsRouter } from "@/server/routers/cards";
 import { healthRouter } from "@/server/routers/health";
 
 export const appRouter = router({
@@ -17,6 +18,7 @@ export const appRouter = router({
   portalData: portalDataRouter,
   reports: reportsRouter,
   board: boardRouter,
+  cards: cardsRouter,
 });
 
 export type AppRouter = typeof appRouter;
