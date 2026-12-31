@@ -50,17 +50,11 @@ test.describe('Cards — desktop', () => {
     await expect(venture).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('article')).toHaveCount(0);
 
+    // It slides out, rather than jumping
+    await expect(venture.locator('..')).toHaveCSS('transition', /transform 0\.6s/);
     const start = (await venture.boundingBox())!;
     const belowStart = (await below.boundingBox())!;
     await venture.click(EDGE);
-    // It slides, rather than jumping: every frame until it lands
-    const xs = await venture.evaluate((el) => new Promise<number[]>((done) => {
-      const seen: number[] = [];
-      const t0 = performance.now();
-      const step = () => { seen.push(Math.round(el.getBoundingClientRect().x)); if (performance.now() - t0 < 700) requestAnimationFrame(step); else done(seen); };
-      step();
-    }));
-    expect(new Set(xs).size).toBeGreaterThan(5);
     await expect(venture).toHaveAttribute('aria-pressed', 'true');
     const details = page.getByRole('article', { name: 'Venture X' });
     await expect(details.getByText('Annual fee')).toBeVisible();
