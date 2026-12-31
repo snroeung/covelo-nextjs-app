@@ -38,6 +38,11 @@ export function CardsPage() {
   // The picked card may be filtered out by "My cards only"
   const selected = cards.find((c) => c.id === selectedId) ?? cards[0];
   const open = cards.find((c) => c.id === opened?.id);
+  // Its sheet is gone (wider screen, card filtered out), so it must not come back on its own
+  if (opened && (isDesktop || !open)) {
+    setOpened(null);
+    setClosing(false);
+  }
   const onClosing = useCallback(() => setClosing(true), []);
   const onClose = useCallback(() => { setOpened(null); setClosing(false); }, []);
 
@@ -104,7 +109,8 @@ export function CardsPage() {
                 cards={cards}
                 openId={open?.id ?? null}
                 parted={!!open && !closing}
-                onOpen={(id, slot) => { setClosing(false); setOpened({ id, slot }); }}
+                // One at a time: slots can't be measured while the stack is still moving
+                onOpen={(id, slot) => { if (!opened) setOpened({ id, slot }); }}
               />
             </div>
             <div className="hidden items-start gap-10 md:flex">

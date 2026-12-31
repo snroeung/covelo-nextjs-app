@@ -36,38 +36,50 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
   const sheetRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const flipRef = useRef<HTMLButtonElement>(null);
   const flight = useRef<Animation | null>(null);
+  const openedWidth = useRef(0);
   const [flipped, setFlipped] = useState(false);
   const [closing, setClosing] = useState(false);
   // Released as the card leaves, so the stack is back in its scrolled place when it lands
   useScrollLock(!closing);
 
   useLayoutEffect(() => {
+    openedWidth.current = window.innerWidth;
     const el = cardRef.current;
-    if (!el || still()) return;
+    const scroller = scrollerRef.current;
+    if (!el || !scroller || still()) return;
+    // A scroll box clips; let the card fly over its edges
+    scroller.style.overflow = 'visible';
     const target = el.getBoundingClientRect();
     flight.current = el.animate([
       { transform: slotTransform(slot, target), clipPath: slotClip(slot, target.width) },
       { transform: 'none', clipPath: UNCLIPPED },
     ], GLIDE);
+    flight.current.onfinish = () => { scroller.style.overflow = ''; };
     return () => flight.current?.cancel();
   }, [slot]);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    flipRef.current?.focus({ preventScroll: true });
+    // The sheet, not the card: focusing the card could draw an outline around it
+    sheetRef.current?.focus({ preventScroll: true });
     return () => opener?.focus?.({ preventScroll: true });
   }, []);
 
   const close = useCallback(() => {
     if (closing) return;
     const el = cardRef.current;
-    if (!el || still()) { onClose(); return; }
+    const scroller = scrollerRef.current;
+    // After a rotation the slot is somewhere else: just close
+    if (!el || !scroller || still() || window.innerWidth !== openedWidth.current) { onClose(); return; }
     // Closing mid-flight starts from wherever the card has got to
     const from = getComputedStyle(el).transform;
     const now = el.getBoundingClientRect();
     flight.current?.cancel();
+    // Same unclipping as on the way in, holding the scrolled position by hand
+    const scrolled = scroller.scrollTop;
+    scroller.style.overflow = 'visible';
+    scroller.style.transform = `translateY(${-scrolled}px)`;
     const rest = el.getBoundingClientRect();
     setClosing(true);
     setFlipped(false);
@@ -88,7 +100,8 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
     const items = sheetRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
     if (!items?.length) return;
     const edge = e.shiftKey ? items[0] : items[items.length - 1];
-    if (document.activeElement !== edge) return;
+    const onSheet = e.shiftKey && document.activeElement === sheetRef.current;
+    if (document.activeElement !== edge && !onSheet) return;
     e.preventDefault();
     (e.shiftKey ? items[items.length - 1] : items[0]).focus();
   }
@@ -100,8 +113,10 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
+        // Tapping plain text keeps focus in here, so Escape and Tab still work
+        tabIndex={-1}
         aria-labelledby="card-sheet-title"
-        className="absolute inset-x-0 bottom-0 top-[70px] transition-transform duration-300 ease-out motion-reduce:transition-none"
+        className="absolute inset-x-0 bottom-0 top-[70px] transition-transform duration-300 ease-out outline-none motion-reduce:transition-none"
       >
         {/* Its own layer: it fades while the card, which never does, flies over it */}
         <div aria-hidden="true" className="cv-card-fade absolute inset-0 rounded-t-[20px] bg-gph-card" />
@@ -118,7 +133,6 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
 
           <div ref={cardRef} className="relative z-10 mx-auto mt-3.5 max-w-[420px] origin-top-left [perspective:1200px]">
             <button
-              ref={flipRef}
               type="button"
               aria-pressed={flipped}
               onClick={() => setFlipped((f) => !f)}

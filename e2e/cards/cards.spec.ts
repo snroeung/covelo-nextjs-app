@@ -92,6 +92,8 @@ test.describe('Cards — desktop', () => {
     await page.goto('/cards');
     await expect(page.getByText('Loading cards')).toBeAttached();
     await expect(page.locator('.cv-deal')).toHaveCount(6);
+    // Settled colours: the status line crossfades, and mid-fade is not what axe should judge
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await expectAccessible(page);
 
     release();
@@ -166,6 +168,19 @@ test.describe('Cards — phone', () => {
     await swipe(450);
     await expect(sheet).toBeHidden();
     await expect.poll(() => tops(page)).toEqual(rest);
+
+    // Escape still works after tapping plain text, and a widened screen closes it for good
+    await opener.tap({ position: { x: 100, y: 25 } });
+    await sheet.getByText(/Tap the card to flip it/).tap();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await opener.tap({ position: { x: 100, y: 25 } });
+    await expect(sheet).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await expect(sheet).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(opener).toBeVisible();
+    await expect(sheet).toHaveCount(0);
   });
 
   test('a link in the sheet opens the next page at its top', async ({ page }) => {
@@ -180,6 +195,7 @@ test.describe('Cards — phone', () => {
       await expect(page.getByRole('dialog').getByText('Loading offers')).toHaveCount(0);
       if (await link.count()) break;
       await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     test.skip(await link.count() === 0, 'no live offers or tips in this environment');
     await link.tap();

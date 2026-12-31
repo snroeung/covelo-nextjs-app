@@ -533,7 +533,6 @@ body {
 .cv-card-fade { animation: cv-card-fade .3s ease-out; }
 .cv-card-rise { animation: cv-card-rise .4s .12s cubic-bezier(.2, .8, .2, 1) backwards; }
 .cv-card-pile { animation: cv-card-pile .5s cubic-bezier(.3, .9, .25, 1); }
-.cv-card-sheet.is-closing { pointer-events: none; }
 .cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile) { animation: cv-card-out .26s ease-out forwards; }
 @keyframes cv-card-rise { from { transform: translateY(28px); opacity: 0; } }
 @keyframes cv-card-pile { from { transform: translateY(100%); } }
