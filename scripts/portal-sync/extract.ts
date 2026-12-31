@@ -3,7 +3,6 @@ import { z } from "zod";
 import { RECORD_SCHEMAS, type RecordType } from "./schemas";
 import { FEW_SHOT_EXAMPLES } from "./few-shot-examples";
 import { ISSUER_CARDS, CARD_NAMES, type PortalId } from "@/lib/points/types";
-import { OFFER_CATEGORIES } from "@/lib/types/offers";
 
 const MODEL = "claude-sonnet-5";
 const MAX_PAGE_TEXT_CHARS = 20_000;
@@ -78,9 +77,6 @@ export async function extractRecords<T extends RecordType>(
       : null,
     (recordType === "transfer_bonus" || recordType === "spending_bonus") && portalId
       ? buildCardIdInstruction(portalId as PortalId)
-      : null,
-    recordType === "spending_bonus"
-      ? `Set "category" to what the merchant sells: ${OFFER_CATEGORIES.map((c) => `"${c}"`).join(", ")}. Use null when none fits (streaming, software, phone plans).`
       : null,
     extraInstructions ? `Source-specific instructions: ${extraInstructions}` : null,
     `Page text:\n${pageText.slice(0, MAX_PAGE_TEXT_CHARS)}`,

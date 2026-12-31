@@ -1,9 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
-import { BoardTip, Chevron, OfferChips, OfferGroupButton, OfferRows, OffersNote } from '@/components/cards/CardOffers';
+import { useLayoutEffect, useRef } from 'react';
+import { BoardTip, Chevron, OfferGroupButton, OfferRows, OffersNote } from '@/components/cards/CardOffers';
 import { useCardOffers } from '@/hooks/useCardCatalog';
-import { rowsForChip, type ChipId, type OfferGroup } from '@/lib/cards/offerGroups';
+import type { OfferGroup } from '@/lib/cards/offerGroups';
 import type { CatalogCard } from '@/lib/types/cards';
 
 const ICON = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gph-ink';
@@ -19,7 +19,6 @@ export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: 
   onClose: () => void;
 }) {
   const { groups, count, isLoading, missing } = useCardOffers(card);
-  const [chip, setChip] = useState<ChipId>('all');
   const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /** Where the details were scrolled to, and which group was opened from them */
@@ -37,7 +36,6 @@ export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: 
 
   function open(id: OfferGroup['id']) {
     from.current = { top: listRef.current?.scrollTop ?? 0, id };
-    setChip('all');
     onGroup(id);
   }
 
@@ -67,12 +65,9 @@ export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: 
       </div>
 
       {group ? (
-        <>
-          <OfferChips group={group} chip={chip} onPick={(c) => { setChip(c); listRef.current?.scrollTo(0, 0); }} className="shrink-0 overflow-x-auto px-4 py-2.5 [scrollbar-width:none]" />
-          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3.5">
-            <OfferRows rows={rowsForChip(group, chip)} />
-          </div>
-        </>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3.5">
+          <OfferRows rows={group.rows} />
+        </div>
       ) : (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4.5 pt-3.5">
           {card.earn_rates && (

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { groupOffers, rowsForChip } from '@/lib/cards/offerGroups';
+import { groupOffers } from '@/lib/cards/offerGroups';
 import type { SpendingBonus, TransferBonus } from '@/lib/types/offers';
 
 const spend = (id: string, over: Partial<SpendingBonus> = {}) => ({
-  id, issuer: 'c1', merchant_name: id, category: null, bonus_type: 'cash_back_pct', bonus_multiplier: 5,
+  id, issuer: 'c1', merchant_name: id, bonus_type: 'cash_back_pct', bonus_multiplier: 5,
   spending_minimum: null, minimum_nights: null, end_date: '2027-01-15', ...over,
 }) as SpendingBonus;
 const transfer = (id: string, over: Partial<TransferBonus> = {}) => ({
@@ -62,28 +62,5 @@ describe('groupOffers()', () => {
   it('shows a status match, which has no percentage', () => {
     const [g] = groupOffers([transfer('match', { bonus_pct: null, min_transfer_points: 10000 }), transfer('bonus')]);
     expect(g.rows.map((r) => r.value)).toEqual(['+20%', '10,000+ pts']);
-  });
-});
-
-describe('category chips', () => {
-  const [cash] = groupOffers([
-    spend('a', { category: 'dining' }), spend('b', { category: 'travel' }), spend('c', { category: 'dining' }), spend('d'),
-  ]);
-
-  it('counts add up to All, with uncategorised offers under Other and empty categories left out', () => {
-    expect(cash.chips.map((c) => `${c.label} ${c.count}`)).toEqual(['All 4', 'Dining 2', 'Travel 1', 'Other 1']);
-    for (const c of cash.chips) expect(rowsForChip(cash, c.id)).toHaveLength(c.count);
-    expect(rowsForChip(cash, 'other').map((r) => r.id)).toEqual(['d']);
-  });
-
-  it('are left out when there is nothing to choose between', () => {
-    expect(groupOffers([spend('a'), spend('b')])[0].chips).toEqual([]);
-    expect(groupOffers([transfer('a'), transfer('b')])[0].chips).toEqual([]);
-  });
-
-  it('treat an offer cached before categories existed as Other', () => {
-    const old = spend('old');
-    delete (old as Partial<SpendingBonus>).category;
-    expect(groupOffers([old, spend('a', { category: 'dining' })])[0].chips.at(-1)).toMatchObject({ id: 'other', count: 1 });
   });
 });

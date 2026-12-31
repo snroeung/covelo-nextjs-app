@@ -1,4 +1,3 @@
-import { getSupabaseAdmin } from '../../lib/supabase/admin';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
@@ -323,7 +322,6 @@ test.describe('Spending Bonus — create and display', () => {
     await createSpendingBonus(page, {
       issuer: 'chase',
       merchant: MERCHANT,
-      category: 'shopping',
       multiplier: 5,
       bonusType: 'points_multiplier',
       spendingMinimum: 50,
@@ -332,10 +330,6 @@ test.describe('Spending Bonus — create and display', () => {
       description: 'Earn 5x on Amazon with Chase. Test bonus.',
     });
     spendingBonusCreated = true;
-    // The Cards page groups by it
-    const { data } = await getSupabaseAdmin().from('spending_bonuses').select('category').eq('merchant_name', MERCHANT)
-      .order('created_at', { ascending: false }).limit(1).single();
-    expect(data?.category).toBe('shopping');
   });
 
   test('12. spending bonus story/row is visible on /offers', async ({ page }) => {

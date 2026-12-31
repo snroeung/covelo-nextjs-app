@@ -1,11 +1,10 @@
 // Live offers for one card, grouped by kind so a long list stays short on screen.
 
 import { formatDateShort, isTransfer } from '@/lib/discover/offerCopy';
-import { OFFER_CATEGORIES, OFFER_CATEGORY_LABELS, type OfferCategory, type SpendingBonus, type TransferBonus } from '@/lib/types/offers';
+import type { SpendingBonus, TransferBonus } from '@/lib/types/offers';
 
 type Offer = TransferBonus | SpendingBonus;
 type GroupId = 'transfer' | 'cash' | 'credit' | 'points';
-export type ChipId = 'all' | 'other' | OfferCategory;
 
 export interface OfferRow {
   id: string;
@@ -13,7 +12,6 @@ export interface OfferRow {
   /** Minimum and end date */
   sub: string;
   value: string;
-  category: OfferCategory | null;
 }
 
 export interface OfferGroup {
@@ -23,8 +21,6 @@ export interface OfferGroup {
   best: string;
   /** Highest value first */
   rows: OfferRow[];
-  /** Empty when there is nothing to choose between */
-  chips: Array<{ id: ChipId; label: string; count: number }>;
 }
 
 const TITLES: Record<GroupId, string> = {
@@ -82,14 +78,6 @@ function subOf(o: Offer): string {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-function chipsFor(rows: readonly OfferRow[]): OfferGroup['chips'] {
-  const count = (c: OfferCategory | null) => rows.filter((r) => r.category === c).length;
-  const chips: OfferGroup['chips'] = OFFER_CATEGORIES.map((c) => ({ id: c, label: OFFER_CATEGORY_LABELS[c], count: count(c) }));
-  chips.push({ id: 'other', label: 'Other', count: count(null) });
-  const used = chips.filter((c) => c.count > 0);
-  return used.length < 2 ? [] : [{ id: 'all', label: 'All', count: rows.length }, ...used];
-}
-
 /** Groups with at least one offer, in display order. */
 export function groupOffers(offers: readonly Offer[]): OfferGroup[] {
   return (Object.keys(TITLES) as GroupId[]).flatMap((id) => {
@@ -100,14 +88,8 @@ export function groupOffers(offers: readonly Offer[]): OfferGroup[] {
       name: isTransfer(o) ? o.transfer_partner : o.merchant_name,
       sub: subOf(o),
       value: valueOf(o),
-      category: isTransfer(o) ? null : o.category ?? null,
     }));
     const best = rows[0].value;
-    return [{ id, title: TITLES[id], best: rows.length > 1 ? `up to ${best}` : best, rows, chips: id === 'transfer' ? [] : chipsFor(rows) }];
+    return [{ id, title: TITLES[id], best: rows.length > 1 ? `up to ${best}` : best, rows }];
   });
-}
-
-export function rowsForChip(group: OfferGroup, chip: ChipId): OfferRow[] {
-  if (chip === 'all') return group.rows;
-  return group.rows.filter((r) => (r.category ?? 'other') === chip);
 }

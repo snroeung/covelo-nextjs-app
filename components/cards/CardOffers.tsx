@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { postPath } from '@/components/board/shared/share';
 import { Shimmer } from '@/components/ui/loading/primitives';
 import { useCardTip } from '@/hooks/useCardCatalog';
-import type { ChipId, OfferGroup, OfferRow } from '@/lib/cards/offerGroups';
+import type { OfferGroup, OfferRow } from '@/lib/cards/offerGroups';
 import type { CatalogCard } from '@/lib/types/cards';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-gph-ink';
@@ -39,33 +39,6 @@ export function Chevron({ size = 18, className = '' }: { size?: number; classNam
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className}>
       <path d="M9 6l6 6-6 6" />
     </svg>
-  );
-}
-
-/** Category chips for a group; nothing when there is only one category. */
-export function OfferChips({ group, chip, onPick, className }: {
-  group: OfferGroup;
-  chip: ChipId;
-  onPick: (chip: ChipId) => void;
-  className: string;
-}) {
-  if (group.chips.length === 0) return null;
-  return (
-    <div role="group" aria-label={`${group.title} categories`} className={`flex gap-2 ${className}`}>
-      {group.chips.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          aria-pressed={c.id === chip}
-          onClick={() => onPick(c.id)}
-          className={`min-h-11 shrink-0 rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-offset-2 ${FOCUS} ${
-            c.id === chip ? 'border-gph-ink bg-gph-ink text-gph-card' : 'border-gph-line bg-gph-card text-gph-ink'
-          }`}
-        >
-          {c.label} {c.count}
-        </button>
-      ))}
-    </div>
   );
 }
 

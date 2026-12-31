@@ -33,7 +33,6 @@ export const FEW_SHOT_EXAMPLES: Partial<Record<RecordType, unknown[]>> = {
     {
       issuer: "amex",
       merchant_name: "Amazon.com",
-      category: "shopping",
       bonus_multiplier: 15,
       bonus_type: "dollar_amount",
       description: "Spend $75 or more, get $15 back",
@@ -44,7 +43,6 @@ export const FEW_SHOT_EXAMPLES: Partial<Record<RecordType, unknown[]>> = {
     {
       issuer: "chase",
       merchant_name: "Turo",
-      category: "travel",
       bonus_multiplier: 10,
       bonus_type: "cash_back_pct",
       description: "Earn 10% cash-back on your Turo purchase when you spend $150 or more, with a $25 cash-back maximum",
@@ -55,7 +53,6 @@ export const FEW_SHOT_EXAMPLES: Partial<Record<RecordType, unknown[]>> = {
     {
       issuer: "c1",
       merchant_name: "Whole Foods Market",
-      category: "groceries",
       bonus_multiplier: 5,
       bonus_type: "points_multiplier",
       description: "Earn 5x miles on Whole Foods purchases for a limited time",

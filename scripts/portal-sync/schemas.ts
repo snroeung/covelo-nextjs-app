@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { OFFER_CATEGORIES } from "@/lib/types/offers";
 
 export const TransferPartnerRecordSchema = z.object({
   portal_id: z.enum(["chase", "amex", "c1", "bilt", "citi"]),
@@ -39,8 +38,6 @@ export type TransferBonusRecord = z.infer<typeof TransferBonusRecordSchema>;
 export const SpendingBonusRecordSchema = z.object({
   issuer: z.enum(["chase", "amex", "c1", "bilt", "citi"]),
   merchant_name: z.string().min(1),
-  // A guess an admin reviews; an unknown word must not reject the whole batch
-  category: z.enum(OFFER_CATEGORIES).nullable().optional().catch(null),
   bonus_multiplier: z.number().positive(),
   bonus_type: z.enum(["points_multiplier", "cash_back_pct", "dollar_amount"]),
   description: z.string().nullable().optional(),

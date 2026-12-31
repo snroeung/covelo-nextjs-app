@@ -8,7 +8,6 @@ import { redis } from "@/lib/redis";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertBoardPostReady, syncSystemPost, type OfferTable } from "@/lib/board/server/systemPost";
-import { OFFER_CATEGORIES } from "@/lib/types/offers";
 import type {
   TransferBonus,
   SpendingBonus,
@@ -59,7 +58,6 @@ export const createTransferBonusInput = z.object({
 export const createSpendingBonusInput = z.object({
   issuer:           z.enum(['chase', 'amex', 'c1', 'bilt', 'citi']),
   merchant_name:    z.string().min(1),
-  category:         z.enum(OFFER_CATEGORIES).nullable().optional(),
   bonus_multiplier: z.number().positive(),
   bonus_type:       z.enum(['points_multiplier', 'cash_back_pct', 'dollar_amount']),
   spending_minimum: z.number().positive().nullable().optional(),
@@ -315,7 +313,6 @@ export const offersRouter = router({
         id:               z.string().uuid(),
         issuer:           z.enum(['chase', 'amex', 'c1', 'bilt', 'citi']).optional(),
         merchant_name:    z.string().min(1).optional(),
-        category:         z.enum(OFFER_CATEGORIES).nullable().optional(),
         bonus_multiplier: z.number().positive().optional(),
         bonus_type:       z.enum(['points_multiplier', 'cash_back_pct', 'dollar_amount']).optional(),
         spending_minimum: z.number().positive().nullable().optional(),

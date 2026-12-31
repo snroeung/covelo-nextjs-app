@@ -9,7 +9,6 @@ import {
   upsertRecord,
   TABLE_BY_RECORD_TYPE,
 } from '../scripts/portal-sync/upsert';
-import { SpendingBonusRecordSchema } from '../scripts/portal-sync/schemas';
 import type {
   TransferPartnerRecord,
   TransferBonusRecord,
@@ -381,19 +380,6 @@ describe('upsertSpendingBonus', () => {
       { data: null, error: null },
     ]);
     expect(await upsertSpendingBonus({ supabase, sourceUrl }, record)).toBe(true);
-  });
-
-  it('writes the category it was given, and none when there is no guess', async () => {
-    const found = capturingSupabase([{ data: [], error: null }, { data: [], error: null }]);
-    await upsertSpendingBonus({ supabase: found.supabase, sourceUrl }, { ...record, category: 'travel' });
-    expect(found.captured.row?.category).toBe('travel');
-    const none = capturingSupabase([{ data: [], error: null }, { data: [], error: null }]);
-    await upsertSpendingBonus({ supabase: none.supabase, sourceUrl }, record);
-    expect(none.captured.row?.category).toBeNull();
-  });
-
-  it('drops an unknown category instead of rejecting the record', () => {
-    expect(SpendingBonusRecordSchema.parse({ ...record, category: 'hotels' }).category).toBeNull();
   });
 
   it('writes an auto-generated board post title and body', async () => {

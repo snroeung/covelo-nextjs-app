@@ -28,7 +28,6 @@ vi.mock('@/lib/board/server/systemPost', () => ({
 import { createClient } from '@/lib/supabase/server';
 import { redis } from '@/lib/redis';
 import { appRouter } from '@/server/routers/_app';
-import { createSpendingBonusInput } from '@/server/routers/offers';
 import type { TransferBonus, SpendingBonus, SponsoredAd } from '@/lib/types/offers';
 import { cacheKeys } from '@/lib/cache-config';
 import { syncSystemPost } from '@/lib/board/server/systemPost';
@@ -123,7 +122,6 @@ const mockSpendingBonus: SpendingBonus = {
   id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   issuer: 'amex',
   merchant_name: 'Amazon',
-  category: null,
   bonus_multiplier: 5,
   bonus_type: 'points_multiplier',
   spending_minimum: 50,
@@ -520,16 +518,6 @@ describe('offers.admin.createSpendingBonus()', () => {
       bonus_type: 'dollar_amount', card_ids: [], start_date: '2026-01-01', end_date: '2026-12-31',
     });
     expect(result.bonus_type).toBe('dollar_amount');
-  });
-
-  it('18d. takes a known category or none, and refuses anything else', () => {
-    const offer = {
-      issuer: 'chase', merchant_name: 'Uber', bonus_multiplier: 10, bonus_type: 'dollar_amount',
-      card_ids: [], start_date: '2026-01-01', end_date: '2026-12-31',
-    };
-    expect(createSpendingBonusInput.parse({ ...offer, category: 'travel' }).category).toBe('travel');
-    expect(createSpendingBonusInput.parse({ ...offer, category: null }).category).toBeNull();
-    expect(createSpendingBonusInput.safeParse({ ...offer, category: 'hotels' }).success).toBe(false);
   });
 
   it('19. invalidates spending bonus cache after creation', async () => {

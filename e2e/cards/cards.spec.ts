@@ -11,18 +11,16 @@ async function expectAccessible(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-const CATEGORIES = ['dining', 'travel', 'shopping', 'groceries', null];
-
-/** Live offers for every Capital One card: 40 cash back across the categories, one credit, one transfer bonus. */
+/** Live offers for every Capital One card: 40 cash back, one credit, one transfer bonus. */
 async function stubOffers(page: Page) {
   const base = {
     issuer: 'c1', description: null, tags: [], card_ids: [], start_date: null, end_date: '2099-02-10', active: true,
     upvotes: 0, is_targeted: false, country: 'US', updated_at: '2026-12-01T00:00:00Z',
   };
   const spending = [...Array(40).keys()].map((i) => ({
-    ...base, id: `cash-${i}`, merchant_name: `Shop ${i}`, category: CATEGORIES[i % 5], bonus_type: 'cash_back_pct', bonus_multiplier: 15 - (i % 13),
+    ...base, id: `cash-${i}`, merchant_name: `Shop ${i}`, bonus_type: 'cash_back_pct', bonus_multiplier: 15 - (i % 13),
   }));
-  const credit = { ...base, id: 'credit', merchant_name: 'Sample hotel', category: 'travel', bonus_type: 'dollar_amount', bonus_multiplier: 100 };
+  const credit = { ...base, id: 'credit', merchant_name: 'Sample hotel', bonus_type: 'dollar_amount', bonus_multiplier: 100 };
   const transfer = { ...base, id: 'transfer', transfer_partner: 'Sample airline', bonus_pct: 30, min_transfer_points: null, effective_ratio: 1.3 };
   const answers: Record<string, unknown> = { 'offers.listSpendingBonuses': [...spending, credit], 'offers.listTransferBonuses': [transfer] };
   // Both lists come in one batch; anything else in it goes to the server
@@ -83,7 +81,7 @@ test.describe('Cards — desktop', () => {
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 
-  test('offers are grouped: chips narrow a group, "Show all" opens the rest, one group at a time', async ({ page }) => {
+  test('offers are grouped: "Show all" opens the rest, one group at a time', async ({ page }) => {
     await stubOffers(page);
     await page.goto('/cards');
     await pileCard(page, 'Capital One Venture X').click(EDGE);
@@ -98,9 +96,6 @@ test.describe('Cards — desktop', () => {
     await expect(rows.first()).toContainText('15%');
     await details.getByRole('button', { name: 'Show all 40' }).click();
     await expect(rows).toHaveCount(40);
-    await details.getByRole('button', { name: 'Dining 8' }).click();
-    await expect(details.getByRole('button', { name: 'Dining 8' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(rows).toHaveCount(8);
     await page.waitForTimeout(700); // details rise in, so axe reads final colours
     await expectAccessible(page);
 
@@ -302,8 +297,6 @@ test.describe('Cards — phone', () => {
     await expect(group.getByRole('listitem')).toHaveCount(40);
     await expect(group.getByRole('button', { name: 'Back to more details' })).toBeFocused();
     await expect.poll(async () => (await box(group)).y).toBeLessThan(card.y + 5);
-    await group.getByRole('button', { name: 'Travel 8' }).tap();
-    await expect(group.getByRole('listitem')).toHaveCount(8);
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
 

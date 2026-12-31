@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { BoardTip, OfferChips, OfferGroupButton, OfferRows, OffersNote } from '@/components/cards/CardOffers';
+import { BoardTip, OfferGroupButton, OfferRows, OffersNote } from '@/components/cards/CardOffers';
 import { btn } from '@/components/ui/button';
 import { useCardOffers } from '@/hooks/useCardCatalog';
-import { rowsForChip, type ChipId, type OfferGroup } from '@/lib/cards/offerGroups';
+import type { OfferGroup } from '@/lib/cards/offerGroups';
 import type { CatalogCard } from '@/lib/types/cards';
 
 /** Offers shown before "Show all" */
@@ -49,12 +49,10 @@ export function CardDetails({ card, allNames }: { card: CatalogCard; allNames: r
 }
 
 function OpenGroup({ group }: { group: OfferGroup }) {
-  const [chip, setChip] = useState<ChipId>('all');
   const [all, setAll] = useState(false);
-  const rows = rowsForChip(group, chip);
+  const { rows } = group;
   return (
     <div className="pb-4 pt-0.5">
-      <OfferChips group={group} chip={chip} onPick={(c) => { setChip(c); setAll(false); }} className="mb-1.5 flex-wrap" />
       <OfferRows rows={all ? rows : rows.slice(0, FIRST_ROWS)} className="grid gap-x-7 lg:grid-cols-2" />
       {!all && rows.length > FIRST_ROWS && (
         <button type="button" onClick={() => setAll(true)} className={btn('secondary', 'md', 'mt-3.5')}>Show all {rows.length}</button>

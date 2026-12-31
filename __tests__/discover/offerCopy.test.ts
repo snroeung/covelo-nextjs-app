@@ -40,7 +40,7 @@ function mkSpending(overrides: Partial<SpendingBonus> = {}): SpendingBonus {
     id: 'sb-1',
     issuer: 'chase',
     merchant_name: 'Delta',
-    category: null, bonus_multiplier: 75,
+    bonus_multiplier: 75,
     bonus_type: 'dollar_amount',
     spending_minimum: 300,
     minimum_nights: null,
