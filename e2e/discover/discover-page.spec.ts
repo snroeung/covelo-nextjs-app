@@ -53,7 +53,7 @@ test.describe('Discover page — general', () => {
     await expect(popup).toHaveURL(/\/offers/);
   });
 
-  test('34. Discover menu lists Deals, The board and Cards, and the badge names the current section', async ({ page }) => {
+  test('34. Discover menu lists Offers, The board and Cards, and the badge names the current section', async ({ page }) => {
     await page.goto('/discover');
     const nav = page.getByRole('navigation');
     const discover = nav.getByRole('link', { name: /^discover/i });
@@ -68,8 +68,8 @@ test.describe('Discover page — general', () => {
 
     await items.nth(0).click();
     await expect(page).toHaveURL(/\/offers$/);
-    await expect(discover).toHaveText('DiscoverDeals');
-    // "Deals" is the menu's name for it only
+    await expect(discover).toHaveText('DiscoverOffers');
+    // "Offers" is the menu's name for it only
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All offers');
   });
 

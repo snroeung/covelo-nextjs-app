@@ -72,7 +72,7 @@ function MenuItem({ section, active, onClick }: { section: DiscoverSection; acti
   );
 }
 
-/** Desktop nav item: the word goes to Discover, hovering (or the chevron) opens Deals / The board / Cards. */
+/** Desktop nav item: the word goes to Discover, hovering (or the chevron) opens Offers / The board / Cards. */
 export function DiscoverNavItem() {
   const { ref, toggleRef, open, setOpen, pinned, setPinned, close, current } = useMenu();
   const lit = !!current || open;

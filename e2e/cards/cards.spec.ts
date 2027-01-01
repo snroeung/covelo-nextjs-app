@@ -406,12 +406,12 @@ test.describe('Cards — phone', () => {
     await expect(tabBar(page).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: /Cards menu/ }).tap();
     const nav = page.getByRole('navigation').first();
-    await expect(nav.getByRole('link', { name: /Discover home/ })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
-    await nav.getByRole('link', { name: /Deals/ }).tap();
+    await nav.getByRole('link', { name: /^Offers/ }).tap();
     await expect(page).toHaveURL(/\/offers$/);
-    await expect(page.getByRole('button', { name: /Deals menu/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Offers menu/ })).toBeVisible();
   });
 });
 

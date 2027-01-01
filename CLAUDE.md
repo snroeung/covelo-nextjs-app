@@ -151,9 +151,9 @@ Sidebar card selector with:
 
 ### Discover sections (`components/layout/DiscoverMenu.tsx`)
 `/` is the marketing homepage for signed-out visitors; signed-in users are sent on to `signedInHome()`, which is
-`/discover`. Discover, Deals (`/offers`), The board (`/discover/board`) and Cards
+`/discover`. Discover, Offers (`/offers`), The board (`/discover/board`) and Cards
 (`/cards`) are one list, `DISCOVER_SECTIONS` in `lib/discover/sections.ts`; the desktop dropdown, its badge, the
-phone top-bar menu and the bottom tab bar all read it. "Deals" is the menu name only; that page's heading stays "All offers".
+phone top-bar menu and the bottom tab bar all read it. "Home" and "Offers" are menu names only; those pages keep the headings "Discover" and "All offers".
 
 ### Cards page (`/cards`, `components/cards/`)
 Card guide backed by the `card_catalog` table (migration 040), edited in Admin → Cards (`AdminCardsTab`).

@@ -21,7 +21,7 @@ export function useCardCatalog() {
   return useQuery({ queryKey: cardKeys.list, queryFn: () => trpc.cards.list.query() });
 }
 
-/** Live offers for a card, grouped by kind. Shares its query keys with Discover and Deals, so arriving from either costs nothing. */
+/** Live offers for a card, grouped by kind. Shares its query keys with Discover and Offers, so arriving from either costs nothing. */
 export function useCardOffers(card: CatalogCard) {
   const transfer = useQuery({ queryKey: ['offers.transferBonuses'], queryFn: () => trpc.offers.listTransferBonuses.query() });
   const spending = useQuery({ queryKey: ['offers.spendingBonuses'], queryFn: () => trpc.offers.listSpendingBonuses.query() });

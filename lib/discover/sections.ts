@@ -1,6 +1,6 @@
 import { isEnabled } from '@/lib/feature-flags';
 
-export type DiscoverSectionKey = 'home' | 'deals' | 'board' | 'cards';
+export type DiscoverSectionKey = 'home' | 'offers' | 'board' | 'cards';
 
 export interface DiscoverSection {
   key: DiscoverSectionKey;
@@ -17,10 +17,10 @@ export interface DiscoverSection {
 
 /** Discover and the pages in its menu, in menu order. One list for the desktop and phone menus. */
 export const DISCOVER_SECTIONS: DiscoverSection[] = [
-  { key: 'home',  label: 'Discover home', badge: 'Home',  current: 'Discover',  description: '',                                      href: '/discover',       enabled: isEnabled('ui:discover') },
-  { key: 'deals', label: 'Deals',         badge: 'Deals', current: 'Deals',     description: 'Every active offer, filterable by card', href: '/offers',         enabled: isEnabled('ui:discover') },
-  { key: 'board', label: 'The board',     badge: 'Board', current: 'The board', description: 'Community offers and tips',              href: '/discover/board', enabled: isEnabled('ui:board') },
-  { key: 'cards', label: 'Cards',         badge: 'Cards', current: 'Cards',     description: 'Facts and tips for each card',           href: '/cards',          enabled: isEnabled('ui:cards') },
+  { key: 'home',   label: 'Home',      badge: 'Home',   current: 'Discover',  description: '',                                      href: '/discover',       enabled: isEnabled('ui:discover') },
+  { key: 'offers', label: 'Offers',    badge: 'Offers', current: 'Offers',    description: 'Every active offer, filterable by card', href: '/offers',         enabled: isEnabled('ui:discover') },
+  { key: 'board',  label: 'The board', badge: 'Board',  current: 'The board', description: 'Community offers and tips',              href: '/discover/board', enabled: isEnabled('ui:board') },
+  { key: 'cards',  label: 'Cards',     badge: 'Cards',  current: 'Cards',     description: 'Facts and tips for each card',           href: '/cards',          enabled: isEnabled('ui:cards') },
 ];
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
