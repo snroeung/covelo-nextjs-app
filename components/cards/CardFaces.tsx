@@ -42,24 +42,14 @@ export function CardFront({ card, sizes, decorative = false, priority = false }:
   );
 }
 
-/** Fee, points and the top features. Facts only: nothing here may look like a stored card number. */
+/** Fee and the top features. Facts only: nothing here may look like a stored card number. */
 export function CardBack({ card }: { card: CatalogCard }) {
   const top = backFeatures(card.features);
   return (
     <span className={`${FACE} text-white`} style={{ backgroundColor: cardTone(card) }}>
       <span className="flex h-full flex-col px-[18px] py-4 text-left">
-        <span className="flex justify-between gap-3">
-          <span>
-            <span className={BACK_LABEL}>Annual fee</span>
-            <span className="mt-0.5 block text-lg font-extrabold leading-tight">{formatAnnualFee(card.annual_fee)}</span>
-          </span>
-          {card.points_currency && (
-            <span className="text-right">
-              <span className={BACK_LABEL}>Points</span>
-              <span className="mt-0.5 block text-[15px] font-bold leading-tight">{card.points_currency}</span>
-            </span>
-          )}
-        </span>
+        <span className={BACK_LABEL}>Annual fee</span>
+        <span className="mt-0.5 block text-lg font-extrabold leading-tight">{formatAnnualFee(card.annual_fee)}</span>
         {top.length > 0 && (
           <>
             <span className={`mt-3.5 ${BACK_LABEL}`}>Top features</span>

@@ -44,6 +44,8 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
   const [tapped, setTapped] = useState(false);
   const [closing, setClosing] = useState(false);
   const [more, setMore] = useState(false);
+  /** More details is sliding back down */
+  const [moreLeaving, setMoreLeaving] = useState(false);
   const [groupId, setGroupId] = useState<OfferGroup['id'] | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   // Read before the stack behind goes inert, which takes focus off it
@@ -105,7 +107,13 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
   useSwipeDismiss(sheetRef, scrollerRef, close);
 
   function closeMore() {
+    if (still()) moreGone();
+    else setMoreLeaving(true);
+  }
+
+  function moreGone() {
     setMore(false);
+    setMoreLeaving(false);
     setGroupId(null);
     // Its button is back once this has rendered; face up there is none
     requestAnimationFrame(() => (flipped ? moreRef : sheetRef).current?.focus({ preventScroll: true }));
@@ -128,11 +136,11 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
       aria-labelledby="card-sheet-title"
       onKeyDown={onKeyDown}
       style={{ top }}
-      className={`cv-card-sheet fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-30 transition-transform duration-300 ease-out outline-none motion-reduce:transition-none ${closing ? 'is-closing pointer-events-none' : ''}`}
+      className={`cv-card-sheet fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom))] transition-transform duration-300 ease-out outline-none motion-reduce:transition-none ${more ? 'z-[45]' : 'z-30'} ${closing ? 'is-closing pointer-events-none' : ''}`}
     >
       {/* Its own layer: it fades while the card, which never does, flies over it */}
       <div aria-hidden="true" className="cv-card-fade absolute inset-0 bg-gph-bg" />
-      <div ref={scrollerRef} className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div ref={scrollerRef} inert={more} className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div className="cv-sheet-body">
           <div className="cv-card-fade absolute inset-x-4 top-3 flex items-center justify-between gap-3">
             <h2 id="card-sheet-title" className="min-w-0 truncate text-[22px] font-extrabold tracking-[-0.03em] text-gph-ink">{card.name}</h2>
@@ -145,8 +153,6 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
             <button
               type="button"
               aria-pressed={flipped}
-              // Under a long offer list, so out of reach
-              inert={!!groupId}
               onClick={() => { setTapped(true); setFlipped((f) => !f); }}
               className={`cv-card-flip relative block w-full rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-gph-ink ${flipped ? 'is-flipped' : ''}`}
             >
@@ -156,27 +162,26 @@ export function CardSheet({ card, slot, pile, allNames, onClosing, onClose }: {
             </button>
           </div>
 
-          {!more && (
-            <div className="cv-sheet-brief cv-card-rise">
-              <p className={`cv-sheet-hint absolute inset-x-0 text-center text-sm text-gph-muted ${tapped ? 'is-gone' : ''}`}>Tap the card to flip it</p>
-              <div className={`cv-card-more ${flipped ? 'is-shown' : ''}`}>
-                <button ref={moreRef} type="button" onClick={() => setMore(true)} className={btn('primary', 'lg', 'w-full!')}>More details</button>
-              </div>
+          <div className="cv-sheet-brief cv-card-rise">
+            <p className={`cv-sheet-hint absolute inset-x-0 text-center text-sm text-gph-muted ${tapped ? 'is-gone' : ''}`}>Tap the card to flip it</p>
+            <div className={`cv-card-more ${flipped ? 'is-shown' : ''}`}>
+              <button ref={moreRef} type="button" onClick={() => setMore(true)} className={btn('primary', 'lg', 'w-full!')}>More details</button>
             </div>
-          )}
+          </div>
 
           {pile.length > 0 && (
-            <div className={`cv-sheet-pile cv-card-pile ${more ? 'is-low' : ''}`}>
+            <div className="cv-sheet-pile cv-card-pile">
               {pile.map((c, i) => (
                 <span key={c.id} aria-hidden="true" style={{ '--i': i } as CSSProperties}><CardFront card={c} sizes="100vw" decorative /></span>
               ))}
               <button type="button" aria-label="Back to all cards" onClick={close} className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gph-ink" />
             </div>
           )}
-
-          {more && <CardDetailsPanel card={card} allNames={allNames} groupId={groupId} onGroup={setGroupId} onClose={closeMore} />}
         </div>
       </div>
+      {more && (
+        <CardDetailsPanel card={card} allNames={allNames} groupId={groupId} onGroup={setGroupId} onClose={closeMore} leaving={moreLeaving} onLeft={moreGone} />
+      )}
     </div>,
     document.body,
   );

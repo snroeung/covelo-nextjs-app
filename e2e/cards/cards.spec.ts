@@ -206,6 +206,7 @@ test.describe('Cards — phone', () => {
     await expect(flip).toHaveAttribute('aria-pressed', 'true');
     // The back is what a screen reader now gets
     await expect(flip).toHaveAccessibleName(/Annual fee/);
+    await expect(flip).not.toHaveAccessibleName(/Ultimate Rewards/);
     await page.waitForTimeout(700); // flip transition, so axe reads final colours
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
@@ -266,7 +267,7 @@ test.describe('Cards — phone', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('"More details" fades in after the flip and opens its own card; a long offer list grows over the flipped one', async ({ page }) => {
+  test('"More details" fades in after the flip and opens a panel over everything below the nav bar', async ({ page }) => {
     await stubOffers(page);
     await page.goto('/cards');
     await stack(page).getByRole('button', { name: 'Open Capital One Venture X' }).tap({ position: { x: 100, y: 25 } });
@@ -285,10 +286,21 @@ test.describe('Cards — phone', () => {
     await expect(panel.getByRole('heading', { name: 'How you earn' })).toBeVisible();
     await expect(panel.getByRole('heading', { name: 'Live offers (42)' })).toBeAttached();
     await page.waitForTimeout(600); // rise
-    const card = (await flip.boundingBox())!;
-    const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
-    expect((await box(panel)).y).toBeGreaterThan(card.y + card.height);
-    expect((await box(sheet.getByRole('button', { name: 'Back to all cards' }))).height).toBeLessThan(60);
+    const fills = async (l: ReturnType<Page['locator']>) => {
+      const nav = (await page.getByRole('navigation').first().boundingBox())!;
+      const box = (await l.boundingBox())!;
+      const screen = page.viewportSize()!;
+      expect(box.x).toBe(0);
+      expect(box.width).toBe(screen.width);
+      expect(Math.abs(box.y - (nav.y + nav.height))).toBeLessThan(2);
+      expect(Math.abs(box.y + box.height - screen.height)).toBeLessThan(2);
+    };
+    await fills(panel);
+    // Over the card and the tab bar, not under them (inert content is skipped, so lift that first)
+    expect(await panel.evaluate((el) => {
+      document.querySelectorAll('[role=dialog] [inert]').forEach((i) => i.removeAttribute('inert'));
+      return [200, 300, innerHeight - 10].every((y) => el.contains(document.elementFromPoint(innerWidth / 2, y)));
+    })).toBe(true);
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
 
@@ -296,7 +308,7 @@ test.describe('Cards — phone', () => {
     const group = sheet.getByRole('region', { name: 'Cash back (40)' });
     await expect(group.getByRole('listitem')).toHaveCount(40);
     await expect(group.getByRole('button', { name: 'Back to more details' })).toBeFocused();
-    await expect.poll(async () => (await box(group)).y).toBeLessThan(card.y + 5);
+    await fills(group);
     await expectNoHorizontalScroll(page);
     await expectAccessible(page);
 

@@ -9,14 +9,17 @@ import type { CatalogCard } from '@/lib/types/cards';
 const ICON = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gph-ink';
 const HEADING = 'text-sm font-bold text-gph-accent-green';
 
-/** Phone: "More details", a card of its own under the flipped one. A long offer list grows it over that card. */
-export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: {
+/** Phone: "More details", a panel over everything below the nav bar, tab bar included. Offer groups open inside it. */
+export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose, leaving, onLeft }: {
   card: CatalogCard;
   allNames: readonly string[];
   /** The offer group being read, or null for the details themselves */
   groupId: OfferGroup['id'] | null;
   onGroup: (id: OfferGroup['id'] | null) => void;
   onClose: () => void;
+  leaving: boolean;
+  /** It has slid out of view */
+  onLeft: () => void;
 }) {
   const { groups, count, isLoading, missing } = useCardOffers(card);
   const panelRef = useRef<HTMLElement>(null);
@@ -46,7 +49,8 @@ export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: 
       aria-labelledby="card-more-title"
       // Scrolling in here must not drag the whole view down
       data-no-swipe
-      className={`cv-sheet-panel flex flex-col overflow-hidden rounded-[14px] border border-gph-line bg-gph-card shadow-[0_6px_18px_rgba(0,0,0,0.08)] outline-none ${group ? 'is-tall' : ''}`}
+      onAnimationEnd={(e) => { if (leaving && e.target === e.currentTarget) onLeft(); }}
+      className={`cv-sheet-panel flex flex-col overflow-hidden bg-gph-card outline-none ${leaving ? 'is-leaving' : ''}`}
     >
       <div className={`flex shrink-0 items-center justify-between gap-3 border-b border-gph-line py-1 pr-1.5 ${group ? 'pl-1' : 'pl-4'}`}>
         <div className="flex min-w-0 items-center gap-0.5">
@@ -65,11 +69,11 @@ export function CardDetailsPanel({ card, allNames, groupId, onGroup, onClose }: 
       </div>
 
       {group ? (
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3.5">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(14px+env(safe-area-inset-bottom))]">
           <OfferRows rows={group.rows} />
         </div>
       ) : (
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4.5 pt-3.5">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(18px+env(safe-area-inset-bottom))] pt-3.5">
           {card.earn_rates && (
             <>
               <h4 className={HEADING}>How you earn</h4>

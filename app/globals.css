@@ -534,7 +534,7 @@ body {
 .cv-card-fade { animation: cv-card-fade .3s ease-out; }
 .cv-card-rise { animation: cv-card-rise .4s .12s cubic-bezier(.2, .8, .2, 1) backwards; }
 .cv-card-pile { animation: cv-card-pile .5s cubic-bezier(.3, .9, .25, 1); }
-.cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-sheet-panel) { animation: cv-card-out .26s ease-out forwards; }
+.cv-card-sheet.is-closing :is(.cv-card-fade, .cv-card-rise, .cv-card-pile) { animation: cv-card-out .26s ease-out forwards; }
 @keyframes cv-card-rise { from { transform: translateY(28px); opacity: 0; } }
 @keyframes cv-card-pile { from { transform: translateY(100%); } }
 @keyframes cv-card-out { to { opacity: 0; } }
@@ -550,21 +550,20 @@ body {
 .cv-sheet-brief { position: absolute; top: calc(86px + var(--h)); left: 16px; right: 16px; }
 .cv-sheet-pile {
   position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden;
-  top: max(100cqh - 250px, var(--h) + 190px); transition: top .4s cubic-bezier(.3, .9, .25, 1);
+  top: max(100cqh - 250px, var(--h) + 190px);
   --step: 17px; --card-shadow: 0 -2px 10px rgba(0, 0, 0, .18);
 }
 .cv-sheet-pile > span {
   position: absolute; left: calc(50% - var(--w) / 2); width: var(--w);
-  top: calc(10px + var(--i) * var(--step)); transition: top .4s cubic-bezier(.3, .9, .25, 1);
+  top: calc(10px + var(--i) * var(--step));
 }
-.cv-sheet-pile.is-low { top: calc(100cqh - 48px); --step: 4px; }
-/* "More details" sits under the card, over its lower part on a short screen */
+/* "More details": everything below the nav bar, over the tab bar too (the sheet stops above it) */
 .cv-sheet-panel {
-  position: absolute; z-index: 20; left: 16px; right: 16px; bottom: 58px;
-  top: min(84px + var(--h), 100cqh - 318px); transition: top .35s ease;
-  animation: cv-card-rise .4s cubic-bezier(.2, .8, .2, 1);
+  position: absolute; z-index: 20; top: 0; left: 0; right: 0; bottom: calc(-57px - env(safe-area-inset-bottom));
+  animation: cv-card-pile .4s cubic-bezier(.3, .9, .25, 1);
 }
-.cv-sheet-panel.is-tall { top: 68px; }
+.cv-sheet-panel.is-leaving { animation: cv-panel-out .25s ease-in forwards; }
+@keyframes cv-panel-out { to { transform: translateY(100%); } }
 /* The flip hint goes on the first tap; the button takes its place */
 .cv-sheet-hint { transition: opacity .2s ease, visibility 0s .2s; }
 .cv-sheet-hint.is-gone { opacity: 0; visibility: hidden; }
@@ -616,7 +615,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .cv-card-stack > li { position: static; transition: none; }
-  .cv-card-flip, .cv-sheet-hint, .cv-card-more, .cv-card-more.is-shown, .cv-sheet-pile, .cv-sheet-pile > span, .cv-sheet-panel, .cv-pile > ul > li, .cv-pile > ul > li > button { transition: none; }
+  .cv-card-flip, .cv-sheet-hint, .cv-card-more, .cv-card-more.is-shown, .cv-pile > ul > li, .cv-pile > ul > li > button { transition: none; }
   .cv-card-stack.is-parted > li { transform: none; }
   .cv-card-fade, .cv-card-rise, .cv-card-pile, .cv-deal, .cv-sheet-panel, .cv-pile-turn, .cv-card-in { animation: none; }
   .cv-deal { opacity: 1; }

@@ -164,7 +164,7 @@ Card guide backed by the `card_catalog` table (migration 040), edited in Admin â
   right as the front, its back turns out beside it, then features and offers rise in. Click it again to put it back.
 - Phone, like Apple Wallet: a tapped card glides from its slot into `CardSheet`, between the nav and the tab bar, while the rest
   drop into a pile; Done, the pile or a swipe down (`hooks/useSwipeDismiss.ts`) sends it back. Tap flips it, then "More details"
-  fades in and opens `CardDetailsPanel`, a card of its own. Scroll tucks the stack (CSS sticky), pull-down fans it
+  fades in and opens `CardDetailsPanel`, which fills the screen below the nav bar. Scroll tucks the stack (CSS sticky), pull-down fans it
   (`hooks/usePullToFan.ts`). All motion is off under reduced motion.
 - Live offers are grouped by offer type (`lib/cards/offerGroups.ts`): transfer bonuses, then spending offers by `bonus_type`. Highest value first.
 - Onboarding's picker (`onboardingCards()`) takes names and fees from the same table and still works without it.
