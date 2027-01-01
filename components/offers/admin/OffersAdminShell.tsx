@@ -9,6 +9,7 @@ import { NavBar } from '@/components/layout/NavBar';
 import { AdminOffersTable, offerStatus } from '@/components/offers/admin/AdminOffersTable';
 import { AdminAdsTable, adStatus } from '@/components/offers/admin/AdminAdsTable';
 import { AdminAdEditor } from '@/components/offers/admin/AdminAdEditor';
+import { AdminCardsTab } from '@/components/offers/admin/AdminCardsTab';
 import { AdminOfferEditor } from '@/components/offers/admin/AdminOfferEditor';
 import { PendingReviewTable } from '@/components/offers/admin/PendingReviewTable';
 import { SyncRunsLog } from '@/components/offers/admin/SyncRunsLog';
@@ -24,7 +25,7 @@ import { trpc } from '@/lib/trpc-client';
 import type { SponsoredAd, TransferBonus, SpendingBonus } from '@/lib/types/offers';
 import { isBoardPendingTable, type TransferPartnerRow, type TravelCollection, type PointsValuation, type PendingReviewRow } from '@/lib/types/portalData';
 
-type Tab = 'offers' | 'ads' | 'pending' | 'partners' | 'collections' | 'valuations';
+type Tab = 'offers' | 'ads' | 'pending' | 'partners' | 'collections' | 'valuations' | 'cards';
 
 const SECTION_TABS: { key: Tab; label: string }[] = [
   { key: 'offers', label: 'Offers' },
@@ -32,6 +33,7 @@ const SECTION_TABS: { key: Tab; label: string }[] = [
   { key: 'partners', label: 'Transfer partners' },
   { key: 'collections', label: 'Travel collections' },
   { key: 'valuations', label: 'Points valuations' },
+  { key: 'cards', label: 'Cards' },
   { key: 'pending', label: 'Pending review' },
 ];
 type OfferTypeFilter = 'all' | 'transfer' | 'spending';
@@ -60,6 +62,14 @@ export function OffersAdminShell() {
   const { isDark } = useTheme();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('offers');
+  const [cardsDirty, setCardsDirty] = useState(false);
+
+  /** Section menu: leaving Cards unmounts its editor, so ask before dropping unsaved edits. */
+  function switchTab(key: Tab) {
+    if (key !== tab && cardsDirty && !window.confirm('Discard your unsaved changes?')) return;
+    if (key !== tab) setCardsDirty(false);
+    setTab(key);
+  }
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const closeSections = useCallback(() => setSectionsOpen(false), []);
   const [offerFilter, setOfferFilter] = useState<StatusFilter>('all');
@@ -314,7 +324,7 @@ export function OffersAdminShell() {
       <div className={`px-4 md:px-8 py-3 border-b ${tabBar}`}>
         <div className="max-w-6xl mx-auto hidden md:flex items-center gap-1">
           {SECTION_TABS.map(({ key, label }) => (
-            <button key={key} onClick={() => setTab(key)} className={navTabCls(tab === key)}>
+            <button key={key} onClick={() => switchTab(key)} className={navTabCls(tab === key)}>
               {label}
               {key === 'pending' && pendingBadge}
             </button>
@@ -343,7 +353,7 @@ export function OffersAdminShell() {
               className="-mx-4"
               options={SECTION_TABS.map(({ key, label }) => ({ value: key, label, trailing: key === 'pending' ? pendingBadge : undefined }))}
               value={tab}
-              onSelect={(key) => { setTab(key); closeSections(); }}
+              onSelect={(key) => { switchTab(key); closeSections(); }}
             />
           </BottomSheet>
         </div>
@@ -555,6 +565,8 @@ export function OffersAdminShell() {
             )}
           </>
         )}
+
+        {tab === 'cards' && <AdminCardsTab dirty={cardsDirty} onDirtyChange={setCardsDirty} />}
 
         {tab === 'valuations' && (
           <>

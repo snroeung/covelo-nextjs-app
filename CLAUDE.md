@@ -149,6 +149,26 @@ Sidebar card selector with:
 - **No review score** — reviews appear only in `HotelDetailModal` (see Hotel reviews below)
 - Clicking the photo or the name opens `HotelDetailModal`
 
+### Discover sections (`components/layout/DiscoverMenu.tsx`)
+`/` is the marketing homepage for signed-out visitors; signed-in users are sent on to `signedInHome()`, which is
+`/discover`. Discover, Offers (`/offers`), The board (`/discover/board`) and Cards
+(`/cards`) are one list, `DISCOVER_SECTIONS` in `lib/discover/sections.ts`; the desktop dropdown, its badge, the
+phone top-bar menu and the bottom tab bar all read it. "Home" and "Offers" are menu names only; those pages keep the headings "Discover" and "All offers".
+
+### Cards page (`/cards`, `components/cards/`)
+Card guide backed by the `card_catalog` table (migration 040), edited in Admin → Cards (`AdminCardsTab`).
+- Router `cards`: public `list` (cached 15 min, busted on save, never returns `updated_by`), admin `adminList` / `upsert`.
+- `id` is a `CardId` when the points engine knows the card. Admins can add others; they show on the page but not in wallets or onboarding.
+- `image_key` is a `CARD_IMAGES` key, null = placeholder. **Nothing on a card may suggest a stored card number.**
+- Desktop (`DesktopCards`): opens with every card in the pile. A clicked card slides out from under the others and lands on the
+  right as the front, its back turns out beside it, then features and offers rise in. Click it again to put it back.
+- Phone, like Apple Wallet: a tapped card glides from its slot into `CardSheet`, between the nav and the tab bar, while the rest
+  drop into a pile; Done, the pile or a swipe down (`hooks/useSwipeDismiss.ts`) sends it back. Tap flips it, then "More details"
+  fades in and opens `CardDetailsPanel`, which fills the screen below the nav bar. Scroll tucks the stack (CSS sticky), pull-down fans it
+  (`hooks/usePullToFan.ts`). All motion is off under reduced motion.
+- Live offers are grouped by offer type (`lib/cards/offerGroups.ts`): transfer bonuses, then spending offers by `bonus_type`. Highest value first.
+- Onboarding's picker (`onboardingCards()`) takes names and fees from the same table and still works without it.
+
 ### Hotel reviews (`components/hotels/GoogleReviews.tsx`)
 Reviews come **only from Google Places (New)** — Duffel's `review_score` / `review_count` /
 `accommodation.reviews` are unattributed and not used anywhere. Flow: `places.hotelReviews`

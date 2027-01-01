@@ -4,7 +4,7 @@ import { MOBILE } from '../utils/mobile-helpers';
 // No page may show an error to a member or log one in the browser. Database
 // detail (function names, schema-cache messages) belongs in the server log.
 
-const ROUTES = ['/search', '/discover', '/discover/board', '/offers', '/you', '/flights', '/hotels'];
+const ROUTES = ['/search', '/discover', '/discover/board', '/offers', '/cards', '/you', '/flights', '/hotels'];
 
 /** Visible error banners, excluding Next's own (always-present) route announcer. */
 async function errorBanners(page: Page): Promise<string[]> {

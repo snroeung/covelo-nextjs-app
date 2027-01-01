@@ -128,3 +128,13 @@ test.describe('Home — / (signed out)', () => {
     expect(results.violations).toEqual([]);
   });
 });
+
+test.describe('Home — / (signed in)', () => {
+  test.use({ storageState: 'e2e/.auth/admin.json' });
+
+  test('goes straight to the signed-in home, with no intro', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(new RegExp(`${signedInHome()}$`));
+    await expect(page.getByLabel(INTRO)).toHaveCount(0);
+  });
+});

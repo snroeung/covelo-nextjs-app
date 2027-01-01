@@ -20,7 +20,7 @@ test.describe('You page — phone', () => {
     expect(results.violations).toEqual([]);
   });
 
-  test('the You tab is active here, and the tab bar moves between Search, Offers, Board and You', async ({ page }) => {
+  test('the You tab is active here, and the tab bar moves between Search, Discover, Board and You', async ({ page }) => {
     await page.goto('/you');
     await expect(tabBar(page).getByRole('link', { name: 'You' })).toHaveAttribute('aria-current', 'page');
 
@@ -33,18 +33,24 @@ test.describe('You page — phone', () => {
       await expect(tabBar(page).getByRole('link', { name: 'Search' })).toHaveCount(0);
     }
 
-    await goToTab(page, 'Offers');
+    await goToTab(page, 'Discover');
     await expect(page).toHaveURL(/\/discover$/);
-    await expect(tabBar(page).getByRole('link', { name: 'Offers' })).toHaveAttribute('aria-current', 'page');
+    await expect(tabBar(page).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
 
     await goToTab(page, 'Board');
     await expect(page).toHaveURL(/\/discover\/board$/);
-    // Board is its own tab; Offers is not also lit on the board page
+    // Board is its own tab; Discover is not also lit on the board page
     await expect(tabBar(page).getByRole('link', { name: 'Board' })).toHaveAttribute('aria-current', 'page');
-    await expect(tabBar(page).getByRole('link', { name: 'Offers' })).not.toHaveAttribute('aria-current', 'page');
+    await expect(tabBar(page).getByRole('link', { name: 'Discover' })).not.toHaveAttribute('aria-current', 'page');
 
     await goToTab(page, 'You');
     await expect(page).toHaveURL(/\/you$/);
+  });
+
+  test('the card guide banner opens Cards', async ({ page }) => {
+    await page.goto('/you');
+    await page.getByRole('link', { name: /Card guide/ }).tap();
+    await expect(page).toHaveURL(/\/cards$/);
   });
 
   test('theme toggle switches the page theme', async ({ page }) => {
@@ -72,6 +78,12 @@ test.describe('You page — phone', () => {
 });
 
 test.describe('You page — desktop', () => {
+  test('the card guide banner is phone-only', async ({ page }) => {
+    await page.goto('/you');
+    await expect(page.getByTestId('you-balance')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Card guide/ })).toBeHidden();
+  });
+
   test('the bottom tab bar is phone-only', async ({ page }) => {
     await page.goto('/discover');
     await expect(tabBar(page)).toBeHidden();

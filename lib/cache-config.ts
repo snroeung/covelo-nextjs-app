@@ -44,6 +44,9 @@ export const cacheKeys = {
     `portal-data:travel-collections:${type}`,
   pointsValuations: () =>
     `portal-data:points-valuations`,
+  // Visible card_catalog rows for /cards and onboarding — same for every visitor
+  cardCatalog:      () =>
+    `cards:catalog`,
   // Shared topic list for board chips + composer — never user-specific
   boardTopics:      () =>
     `board:topics`,
@@ -68,6 +71,8 @@ export const CACHE = {
   transferPartners: { ttl: TTL.ONE_DAY },
   travelCollections: { ttl: TTL.ONE_DAY },
   pointsValuations: { ttl: TTL.THIRTY_DAYS },
+  // Busted on every admin save; short so a missed bust can't keep a hidden card public for long
+  cardCatalog:      { ttl: TTL.FIFTEEN_MINUTES },
   // Busted on topic create/merge/rename/status change
   boardTopics:      { ttl: TTL.FIVE_MINUTES },
 } as const;

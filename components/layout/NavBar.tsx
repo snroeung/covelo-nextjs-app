@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { btn } from '@/components/ui/button';
+import { DiscoverMobileMenu, DiscoverNavItem } from '@/components/layout/DiscoverMenu';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProfilePopup } from '@/components/layout/ProfilePopup';
@@ -13,7 +14,6 @@ const searchEnabled      = isEnabled('ui:search');
 const flightsEnabled     = isEnabled('ui:flights');
 const hotelsEnabled      = isEnabled('ui:hotels');
 const discoverEnabled    = isEnabled('ui:discover');
-const boardEnabled       = isEnabled('ui:board');
 const tripPlannerEnabled = isEnabled('ui:trip-planner');
 
 export function NavBar() {
@@ -22,10 +22,8 @@ export function NavBar() {
   const router       = useRouter();
   const avatarRef    = useRef<HTMLButtonElement>(null);
   const searchRef    = useRef<HTMLDivElement>(null);
-  const discoverRef  = useRef<HTMLDivElement>(null);
   const [popupOpen, setPopupOpen]     = useState(false);
   const [searchOpen, setSearchOpen]   = useState(false);
-  const [discoverOpen, setDiscoverOpen] = useState(false);
 
   const searchActive = pathname === '/search' || pathname === '/flights' || pathname === '/hotels';
   const searchLabel  = pathname === '/flights' ? 'Flights' : pathname === '/hotels' ? 'Hotels' : null;
@@ -40,32 +38,22 @@ export function NavBar() {
     setSearchOpen(false);
   }
 
-  function closeDiscover() {
-    setDiscoverOpen(false);
-  }
-
-  // Close the Search / Discover dropdowns when clicking outside
+  // Close the Search dropdown when clicking outside
   useEffect(() => {
-    if (!searchOpen && !discoverOpen) return;
+    if (!searchOpen) return;
     function handleClick(e: MouseEvent) {
-      if (searchOpen && searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        closeSearch();
-      }
-      if (discoverOpen && discoverRef.current && !discoverRef.current.contains(e.target as Node)) {
-        closeDiscover();
-      }
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) closeSearch();
     }
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
-  }, [searchOpen, discoverOpen]);
+  }, [searchOpen]);
 
-  // Close Search/Discover dropdowns on navigation — adjusted during render
-  // (React's documented alternative to an effect for this), not via useEffect.
+  // Close it on navigation — adjusted during render (React's documented
+  // alternative to an effect for this), not via useEffect.
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (pathname !== prevPathname) {
     setPrevPathname(pathname);
     closeSearch();
-    closeDiscover();
   }
 
   const initials = profile?.display_name
@@ -79,7 +67,9 @@ export function NavBar() {
       </Link>
 
       {/* Below md the bottom tab bar (MobileTabBar) carries navigation and the
-          account lives on /you, so the top bar keeps only wordmark + theme toggle */}
+          account lives on /you, so the top bar keeps the wordmark, the Discover
+          menu (on Discover pages) and the theme toggle */}
+      {discoverEnabled && <DiscoverMobileMenu />}
       <div className="hidden md:flex items-center gap-1">
         {/* Search dropdown — hidden while price search is off */}
         {searchEnabled && (
@@ -96,7 +86,7 @@ export function NavBar() {
             aria-expanded={searchOpen}
           >
             Search
-            {(searchLabel ?? ((pathname === '/search' && !discoverOpen) || searchOpen ? 'Home' : null)) && (
+            {(searchLabel ?? (pathname === '/search' || searchOpen ? 'Home' : null)) && (
               <span className="text-[10px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-white text-cv-green-800">
                 {searchLabel ?? 'Home'}
               </span>
@@ -128,68 +118,12 @@ export function NavBar() {
         </div>
         )}
 
+        {discoverEnabled && <DiscoverNavItem />}
+
         {tripPlannerEnabled && (
           <Link href="/trip-planner" className={navLinkCls(pathname.startsWith('/trip-planner'))}>
             Trip planner
           </Link>
-        )}
-
-        {discoverEnabled && (
-          <div
-            ref={discoverRef}
-            className="relative"
-            onMouseEnter={() => setDiscoverOpen(true)}
-            onMouseLeave={() => setDiscoverOpen(false)}
-          >
-            <Link
-              href="/discover"
-              onClick={closeDiscover}
-              className={`${navLinkCls(pathname.startsWith('/discover') || pathname.startsWith('/offers') || discoverOpen)} flex items-center gap-1.5`}
-              aria-haspopup="true"
-              aria-expanded={discoverOpen}
-            >
-              Discover
-              {((pathname.startsWith('/discover') && !searchOpen) || discoverOpen) && (
-                <span className="text-[10px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-md bg-white text-cv-green-800">
-                  Home
-                </span>
-              )}
-            </Link>
-
-            {discoverOpen && (
-              <div className="absolute top-full left-0 w-[244px] pt-1.5 z-50">
-                <div className="rounded-xl border shadow-lg overflow-hidden p-1.5 flex flex-col gap-1 bg-gph-card border-gph-line">
-                  <SearchDropdownItem
-                    href="/discover/board"
-                    label="The board"
-                    description="Community offers and tips"
-                    enabled={boardEnabled}
-                    active={pathname.startsWith('/discover/board')}
-                    onClick={closeDiscover}
-                  />
-                  <Link
-                    href="/offers"
-                    onClick={closeDiscover}
-                    className={`block px-3.5 py-2.5 rounded-lg transition-colors hover:bg-gph-linesoft ${
-                      pathname === '/offers' ? 'bg-gph-linesoft' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold tracking-tight text-gph-ink">All offers</span>
-                      {pathname === '/offers' && (
-                        <svg className="w-3 h-3 text-gph-ink" viewBox="0 0 12 12" fill="none">
-                          <path d="M2.5 6.5l2.5 2.5 4.5-4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </div>
-                    <div className="text-[10.5px] font-mono mt-0.5 tracking-wide text-gph-muted">
-                      Every active offer, filterable by card
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
         )}
       </div>
 

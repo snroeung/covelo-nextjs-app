@@ -16,6 +16,7 @@ const ROUTE_FLAGS: Array<{ prefix: string; flag: FlagName }> = [
   { prefix: '/discover/board', flag: 'ui:board' },
   { prefix: '/discover',    flag: 'ui:discover' },
   { prefix: '/offers',      flag: 'ui:discover' },
+  { prefix: '/cards',       flag: 'ui:cards' },
   { prefix: '/settings',    flag: 'ui:settings' },
   { prefix: '/you',         flag: 'ui:you' },
   { prefix: '/admin',       flag: 'ui:admin' },
