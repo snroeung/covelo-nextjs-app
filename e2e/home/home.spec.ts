@@ -106,6 +106,31 @@ test.describe('Home — / (signed out)', () => {
     ).toBeVisible();
   });
 
+  test('Features shows four tiles that link to their pages, with no status badges', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+
+    const features = page.locator('#features');
+    await features.scrollIntoViewIfNeeded();
+    await expect(features.getByRole('link')).toHaveCount(4);
+    for (const [name, href] of [
+      ['Discover deals', '/discover'],
+      ['The board', '/discover/board'],
+      ['Cards', '/cards'],
+      ['Trip planner', '/trip-planner'],
+    ]) {
+      const tile = features.getByRole('link').filter({ has: page.getByRole('heading', { name, exact: true }) });
+      await expect(tile).toBeVisible();
+      await expect(tile).toHaveAttribute('href', href);
+    }
+    for (const section of [features, page.locator('#next')]) {
+      await expect(section.getByText(/^(available now|coming soon|later|new)$/i)).toHaveCount(0);
+    }
+
+    await features.getByRole('heading', { name: 'Cards', exact: true }).click();
+    await expect(page).toHaveURL(/\/cards$/);
+  });
+
   test('the "What\'s next" roadmap shows the creator program and planned features', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
@@ -114,10 +139,28 @@ test.describe('Home — / (signed out)', () => {
     const creator = next.getByRole('heading', { name: /^Bring your audience to covelo$/ });
     await creator.scrollIntoViewIfNeeded();
     await expect(creator).toBeVisible();
-    await expect(next.getByText('COMING SOON', { exact: true })).toHaveCount(2);
-    await expect(next.getByRole('heading', { name: /claude and chatgpt connector/i })).toBeVisible();
-    await expect(next.getByRole('heading', { name: /price notifications/i })).toBeVisible();
+    await expect(next.getByRole('button', { name: 'Join the creator waitlist' })).toBeVisible();
+    for (const name of ['Covelo for iPhone', 'Points price search', 'Price alerts', 'Claude and ChatGPT connector']) {
+      await expect(next.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
   });
+
+  for (const width of [375, 768, 1024, 1280]) {
+    test(`Features and What's next fit a ${width}px screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.getByRole('button', { name: /scroll to continue/i }).click();
+      await page.locator('#next').scrollIntoViewIfNeeded();
+
+      // Nothing wider than the page, and no tile drawing taller than its frame
+      const spills = await page.evaluate(() => ({
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        art: [...document.querySelectorAll('#features a > div:first-child')]
+          .filter((el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth).length,
+      }));
+      expect(spills).toEqual({ page: 0, art: 0 });
+    });
+  }
 
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {
     await page.goto('/');
