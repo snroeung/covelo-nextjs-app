@@ -45,8 +45,9 @@ export function CreatorWaitlistDialog({ draft, setDraft, onClose }: {
     set({ platforms: draft.platforms.includes(p) ? draft.platforms.filter((x) => x !== p) : [...draft.platforms, p] });
 
   /** Link boxes come and go; wait for the render, then focus one of them. */
-  const focusLink = (index: number) =>
-    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[data-link="${index}"]`)?.focus());
+  const focusLink = (index: number) => {
+    if (!sending) requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[data-link="${index}"]`)?.focus());
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -64,7 +65,7 @@ export function CreatorWaitlistDialog({ draft, setDraft, onClose }: {
       setSentTo(checked.entry.email);
       setDraft(EMPTY_DRAFT);
     } catch (err) {
-      setFailure(signal.aborted ? 'This is taking too long. Check your connection and try again.' : describeError(err).message);
+      setFailure(signal.aborted ? 'This is taking too long. Your signup may have gone through. Try again to be sure.' : describeError(err).message);
     } finally {
       setSending(false);
     }
