@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as flags from '@/lib/feature-flags';
 import { Features } from '@/components/home/Features';
 import { Roadmap } from '@/components/home/Roadmap';
+import { DiscoverCreatorBanner } from '@/components/discover/DiscoverCreatorBanner';
 
 const BADGE = /^(available now|coming soon|later|new)$/i;
 
@@ -76,6 +77,19 @@ describe('Roadmap', () => {
     const $ = roadmap();
     expect($('button')).toHaveLength(1);
     expect($('button').text()).toBe('Join the creator waitlist');
+  });
+
+  it('hides the waitlist button while signups are switched off', () => {
+    const real = flags.isEnabled;
+    vi.spyOn(flags, 'isEnabled').mockImplementation((f) => f !== 'api:creators' && real(f));
+    expect(roadmap()('button')).toHaveLength(0);
+  });
+
+  it('never says how creators are paid, here or on Discover', () => {
+    for (const text of [roadmap().text(), load(renderToStaticMarkup(<DiscoverCreatorBanner isDark={false} />)).text()]) {
+      expect(text).toContain('Bring your audience to covelo');
+      expect(text).not.toMatch(/\b(paid|pay|payout|earn|earnings|commission|revenue)\b/i);
+    }
   });
 
   it('names SearchApi as plain text only', () => {

@@ -10,7 +10,8 @@ import { BoardIcon } from './icons';
 // Follows the app's modal rules — a see-through blurred backdrop (the page
 // stays readable), fixed to the viewport — and adds what a dialog owes
 // keyboard and screen-reader users: focus moves in, Tab stays inside, Escape
-// closes, focus goes back to whatever opened it. Centred on every screen size.
+// closes, focus goes back to whatever opened it. Centred on every screen size,
+// unless `sheetOnPhone` turns it into a bottom sheet below md.
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -24,11 +25,13 @@ interface Props {
   width?: 'sm' | 'md' | 'lg';
   /** Element to focus first; defaults to the first focusable control */
   initialFocus?: React.RefObject<HTMLElement | null>;
+  /** Below md, rise from the bottom edge instead of sitting centred */
+  sheetOnPhone?: boolean;
 }
 
 const WIDTH = { sm: 'md:max-w-[440px]', md: 'md:max-w-[520px]', lg: 'md:max-w-[640px]' } as const;
 
-export function Dialog({ label, onClose, children, width = 'md', initialFocus }: Props) {
+export function Dialog({ label, onClose, children, width = 'md', initialFocus, sheetOnPhone = false }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
@@ -66,7 +69,7 @@ export function Dialog({ label, onClose, children, width = 'md', initialFocus }:
 
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 overscroll-contain">
+    <div className={`fixed inset-0 z-[60] flex justify-center overscroll-contain ${sheetOnPhone ? 'items-end md:items-center md:p-4' : 'items-center p-4'}`}>
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onMouseDown={() => onCloseRef.current()} aria-hidden="true" />
       <div
         ref={panel}
@@ -74,8 +77,9 @@ export function Dialog({ label, onClose, children, width = 'md', initialFocus }:
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={`relative flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-xl border border-gph-line bg-gph-card text-gph-ink shadow-2xl outline-none ${WIDTH[width]}`}
+        className={`relative flex max-h-[85dvh] w-full flex-col overflow-hidden border-gph-line bg-gph-card text-gph-ink shadow-2xl outline-none ${sheetOnPhone ? 'rounded-t-2xl border-t md:rounded-xl md:border' : 'rounded-xl border'} ${WIDTH[width]}`}
       >
+        {sheetOnPhone && <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-gph-line md:hidden" />}
         {children}
       </div>
     </div>,
