@@ -39,11 +39,11 @@ export default function HomePage() {
     setPhase(seen ? 'done' : 'intro');
   }, [loading, user, router]);
 
-  // Keep anything scrolled into view (keyboard focus, #hash links) clear of the sticky NavBar.
+  // Keep controls scrolled into view by keyboard focus clear of the sticky NavBar (69px) plus their focus ring.
   useEffect(() => {
     if (phase !== 'done') return;
     const el = document.documentElement;
-    el.style.scrollPaddingTop = '64px';
+    el.style.scrollPaddingTop = '80px';
     return () => { el.style.scrollPaddingTop = ''; };
   }, [phase]);
 

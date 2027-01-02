@@ -86,10 +86,11 @@ test.describe('Home — / (signed out)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByLabel(INTRO)).toBeHidden();
 
+    // Worst case: the browser brings the control just to the top edge
     const tile = page.locator('#features').getByRole('link').first();
-    await tile.focus();
+    await tile.evaluate((el: HTMLElement) => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' }); });
     const gap = () => page.evaluate(() =>
       document.activeElement!.getBoundingClientRect().top - document.querySelector('nav')!.getBoundingClientRect().bottom);
     await expect.poll(gap).toBeGreaterThanOrEqual(0);
