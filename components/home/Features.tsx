@@ -8,8 +8,8 @@ interface FeatureTile {
   body: string;
   cta: string;
   href: string;
-  /** Route flag: the tile hides with its page, as the proxy would bounce the link back here */
-  flag: FlagName;
+  /** Every flag the proxy checks for href: the tile hides with its page, as the link would bounce back here */
+  flags: FlagName[];
   art: ReactNode;
 }
 
@@ -17,22 +17,22 @@ const TILES: FeatureTile[] = [
   {
     title: 'Discover deals',
     body: 'Browse transfer bonuses, partner deals and statement credits, picked by real people.',
-    cta: 'Browse deals', href: '/discover', flag: 'ui:discover', art: <DealArt />,
+    cta: 'Browse deals', href: '/discover', flags: ['ui:discover'], art: <DealArt />,
   },
   {
     title: 'The board',
     body: 'Share travel tips and live offers with other travelers, and save posts for later.',
-    cta: 'Open the board', href: '/discover/board', flag: 'ui:board', art: <BoardArt />,
+    cta: 'Open the board', href: '/discover/board', flags: ['ui:discover', 'ui:board'], art: <BoardArt />,
   },
   {
     title: 'Cards',
     body: 'See each card’s annual fee, points and biggest features, next to the offers live on it now.',
-    cta: 'See cards', href: '/cards', flag: 'ui:cards', art: <CardsArt />,
+    cta: 'See cards', href: '/cards', flags: ['ui:cards'], art: <CardsArt />,
   },
   {
     title: 'Trip planner',
     body: 'Plan a trip day by day, with your flights, stays and things to do in one place.',
-    cta: 'Plan a trip', href: '/trip-planner', flag: 'ui:trip-planner', art: <TripArt />,
+    cta: 'Plan a trip', href: '/trip-planner', flags: ['ui:trip-planner'], art: <TripArt />,
   },
 ];
 
@@ -40,12 +40,12 @@ const TILES: FeatureTile[] = [
 // heading; planned work lives in Roadmap.
 export function Features() {
   return (
-    <section id="features" aria-labelledby="features-heading" className="mx-auto max-w-[1280px] px-4 pt-12 sm:px-6 sm:pt-20" style={{ scrollSnapAlign: 'start' }}>
+    <section id="features" aria-labelledby="features-heading" className="mx-auto max-w-[1280px] px-4 pt-12 sm:px-6 sm:pt-20">
       <div className="border-b-2 border-gph-ink pb-4">
         <h2 id="features-heading" className="text-[40px] font-extrabold leading-none tracking-[-0.04em] text-gph-ink sm:text-[56px]">Features</h2>
       </div>
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {TILES.filter((t) => isEnabled(t.flag)).map((t) => (
+        {TILES.filter((t) => t.flags.every((f) => isEnabled(f))).map((t) => (
           <Link
             key={t.href}
             href={t.href}

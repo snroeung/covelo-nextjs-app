@@ -45,6 +45,12 @@ describe('Features', () => {
     vi.spyOn(flags, 'isEnabled').mockImplementation((f) => f !== 'ui:board' && real(f));
     expect(headings(features())).toEqual(['Discover deals', 'Cards', 'Trip planner']);
   });
+
+  it('hides the board tile with Discover, since its route sits under /discover', () => {
+    const real = flags.isEnabled;
+    vi.spyOn(flags, 'isEnabled').mockImplementation((f) => f !== 'ui:discover' && real(f));
+    expect(headings(features())).toEqual(['Cards', 'Trip planner']);
+  });
 });
 
 describe('Roadmap', () => {

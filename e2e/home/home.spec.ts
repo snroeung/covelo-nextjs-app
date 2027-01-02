@@ -52,7 +52,7 @@ test.describe('Home — / (signed out)', () => {
     await expect(page.getByText(new RegExp(`STEP 02 / ${FIRST_CHAPTER_STEPS}`))).toBeVisible();
   });
 
-  test('controls stay reachable with scroll-snap on a short viewport', async ({ page }) => {
+  test('controls stay reachable on a short viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
@@ -63,19 +63,24 @@ test.describe('Home — / (signed out)', () => {
     await next.click();
   });
 
-  test('no scroll-snap on a mobile viewport, snap on desktop', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.goto('/');
-    await page.getByRole('button', { name: /scroll to continue/i }).click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
-      .toBe('');
+  for (const width of [375, 1280]) {
+    test(`the page scrolls freely, with no section snap, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.getByRole('button', { name: /scroll to continue/i }).click();
+      await expect(page.getByLabel(INTRO)).toBeHidden();
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
-      .toContain('y');
-  });
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe('none');
+      // Stops between two sections instead of jumping to the nearest one
+      const target = await page.evaluate(() => {
+        const y = Math.round(document.querySelector('#features')!.getBoundingClientRect().top + window.scrollY) - 250;
+        window.scrollTo(0, y);
+        return y;
+      });
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+      expect(Math.abs((await page.evaluate(() => window.scrollY)) - target)).toBeLessThan(2);
+    });
+  }
 
   test('the account CTA navigates to the auth page', async ({ page }) => {
     await page.goto('/');

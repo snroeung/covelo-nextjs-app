@@ -51,7 +51,7 @@ function PlayIcon() {
 
 export function Roadmap() {
   return (
-    <section id="next" aria-labelledby="next-heading" className="mx-auto max-w-[1280px] px-4 pt-12 sm:px-6 sm:pt-[72px]" style={{ scrollSnapAlign: 'start' }}>
+    <section id="next" aria-labelledby="next-heading" className="mx-auto max-w-[1280px] px-4 pt-12 sm:px-6 sm:pt-[72px]">
       <div
         className="rounded-2xl border border-gph-line px-4 py-5 sm:rounded-[18px] sm:p-8"
         style={{ background: 'color-mix(in srgb, var(--color-gph-gold) 9%, var(--gph-card))' }}

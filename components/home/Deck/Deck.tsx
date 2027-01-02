@@ -47,7 +47,7 @@ export function Deck({ active }: { active: boolean }) {
   const step = chap.steps[state.st];
 
   return (
-    <section id="walkthrough" className="mx-auto max-w-[1280px] px-6 pt-14" style={{ scrollSnapAlign: 'start' }}>
+    <section id="walkthrough" className="mx-auto max-w-[1280px] px-6 pt-14">
       <div className="overflow-hidden rounded-[14px] border border-gph-line bg-gph-card">
         {/* Step header */}
         <div className="flex flex-col gap-3.5 border-b border-gph-line px-6 pt-5 pb-3.5">
@@ -100,10 +100,7 @@ export function Deck({ active }: { active: boolean }) {
       </p>
 
       {/* Controls */}
-      <div
-        className="mt-3.5 flex items-center justify-between gap-2.5"
-        style={{ scrollSnapAlign: 'end', scrollMarginBottom: 20 }}
-      >
+      <div className="mt-3.5 flex items-center justify-between gap-2.5">
         <button type="button" onClick={deck.prev} aria-label="Previous step" className={IBTN}>
           <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" style={{ shapeRendering: 'crispEdges' }}><path d="M9 2h2v2H9zM7 4h2v2H7zM5 6h2v4H5zM7 10h2v2H7zM9 12h2v2H9z" /></svg>
         </button>
