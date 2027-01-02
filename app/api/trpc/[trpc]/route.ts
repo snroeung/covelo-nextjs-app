@@ -50,7 +50,8 @@ const handler = (req: Request) =>
         router: appRouter,
         createContext: ({ req }) => ({
           timeZone: zoneOrUtc(req.headers.get(TZ_HEADER)),
-          ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined,
+          // Set by Vercel itself. x-forwarded-for is the visitor's to write on any host that doesn't replace it.
+          ip: req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() || undefined,
           getAuth: createAuthLoader(hasSessionCookie(cookieNames(req))),
         }),
         responseMeta() {
