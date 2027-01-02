@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: vi.fn() }));
-vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), del: vi.fn(), incr: vi.fn() } }));
+vi.mock('@/lib/redis', () => ({ redis: { get: vi.fn(), set: vi.fn(), del: vi.fn(), incr: vi.fn(), expire: vi.fn() } }));
 const off = new Set<string>();
 vi.mock('@/lib/feature-flags', () => ({ isEnabled: (f: string) => !off.has(f) }));
 
@@ -50,20 +50,20 @@ describe('creators.joinWaitlist', () => {
     expect(upsert).toHaveBeenCalledTimes(1);
   });
 
-  it('never puts the address itself in Redis, and sets an expiry once', async () => {
+  it('never puts the address itself in Redis, and never extends the window', async () => {
     await join();
-    const [key, , opts] = vi.mocked(redis.set).mock.calls[0];
-    expect(key).toMatch(/^creators:waitlist-joins:[0-9a-f]{64}$/);
-    expect(opts).toEqual({ ex: 3600, nx: true });
+    const key = expect.stringMatching(/^creators:waitlist-joins:[0-9a-f]{64}$/);
+    expect(redis.incr).toHaveBeenCalledWith(key);
+    expect(redis.expire).toHaveBeenCalledWith(key, 3600, 'NX');
   });
 
   it('still saves when Redis is down or switched off', async () => {
     vi.mocked(redis.incr).mockRejectedValue(new Error('down'));
     await expect(join()).resolves.toEqual({ ok: true });
     off.add('integration:redis:creators');
-    vi.mocked(redis.set).mockClear();
+    vi.mocked(redis.incr).mockClear();
     await expect(join()).resolves.toEqual({ ok: true });
-    expect(redis.set).not.toHaveBeenCalled();
+    expect(redis.incr).not.toHaveBeenCalled();
   });
 
   it('keeps personal data out of a database error', async () => {

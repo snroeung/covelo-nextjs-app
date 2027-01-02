@@ -1,17 +1,17 @@
 'use client';
 
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from '@/components/board/shared/Dialog';
 import { btn } from '@/components/ui/button';
 import { FIELD, LABEL } from '@/components/ui/field';
 import { describeError } from '@/lib/board/errors';
 import {
-  AUDIENCE_SIZES, MAX_LINK, MAX_LINKS, MAX_NAME, PLATFORMS, checkWaitlist,
+  AUDIENCE_SIZES, MAX_LINKS, PLATFORMS, checkWaitlist,
   type AudienceSizeId, type PlatformId, type WaitlistDraft, type WaitlistErrors,
 } from '@/lib/creators/waitlist';
 import { trpc } from '@/lib/trpc-client';
 
-const EMPTY: WaitlistDraft = { name: '', email: '', platforms: [], links: [''], audienceSize: '' };
+export const EMPTY_DRAFT: WaitlistDraft = { name: '', email: '', platforms: [], links: [''], audienceSize: '' };
 const INPUT = `${FIELD} min-h-11`;
 const BAD = 'border-gph-danger!';
 
@@ -21,10 +21,13 @@ function FieldError({ id, children }: { id: string; children?: string }) {
 }
 
 /** Name, email, where they post and profile links, then a confirmation. Centered on desktop, a bottom sheet on phones. */
-export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
+export function CreatorWaitlistDialog({ draft, setDraft, onClose }: {
+  draft: WaitlistDraft;
+  setDraft: Dispatch<SetStateAction<WaitlistDraft>>;
+  onClose: () => void;
+}) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const [draft, setDraft] = useState(EMPTY);
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -55,6 +58,7 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
     try {
       await trpc.creators.joinWaitlist.mutate(checked.entry);
       setSentTo(checked.entry.email);
+      setDraft(EMPTY_DRAFT);
     } catch (err) {
       setFailure(describeError(err).message);
     } finally {
@@ -62,16 +66,19 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // Stay open until the save answers, so nobody is left guessing whether it worked
+  const close = () => { if (!sending) onClose(); };
+
   return (
-    <Dialog label="Join the creator waitlist" onClose={onClose} sheetOnPhone>
-      <DialogHeader kicker="CREATOR PROGRAM" title="Join the creator waitlist" onClose={onClose} />
+    <Dialog label="Join the creator waitlist" onClose={close} sheetOnPhone>
+      <DialogHeader kicker="CREATOR PROGRAM" title="Join the creator waitlist" onClose={close} />
       {sentTo ? (
         <>
           <DialogBody className="flex flex-col items-center gap-2.5 py-9! text-center">
             <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-gph-ok-soft text-gph-ok">
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
             </span>
-            <div role="status">
+            <div id={`${id}-sent`}>
               <h3 className="mt-1 text-2xl font-extrabold leading-tight tracking-[-0.03em] text-gph-ink">You&apos;re on the waitlist</h3>
               <p className="mx-auto mt-2.5 max-w-[360px] text-sm leading-[1.55] text-gph-muted">
                 We&apos;ll email <strong className="break-all text-gph-ink">{sentTo}</strong> when creator spots open. There&apos;s nothing else to do for now.
@@ -79,8 +86,8 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
             </div>
           </DialogBody>
           <DialogFooter>
-            {/* The focused submit button just went away; keep focus inside the popup */}
-            <button type="button" autoFocus onClick={onClose} className={btn('primary')}>Done</button>
+            {/* The focused submit button just went away; keep focus inside the popup, and have the confirmation read out with it */}
+            <button type="button" autoFocus aria-describedby={`${id}-sent`} onClick={onClose} className={btn('primary')}>Done</button>
           </DialogFooter>
         </>
       ) : (
@@ -90,7 +97,7 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
               <div>
                 <label htmlFor={`${id}-name`} className={LABEL}>NAME</label>
                 <input
-                  id={`${id}-name`} type="text" autoComplete="name" placeholder="Your name" maxLength={MAX_NAME} required
+                  id={`${id}-name`} type="text" autoComplete="name" placeholder="Your name" required
                   value={draft.name} onChange={(e) => set({ name: e.target.value })}
                   aria-invalid={!!errors.name} aria-describedby={errors.name && `${id}-name-err`}
                   className={`${INPUT} ${errors.name ? BAD : ''}`}
@@ -100,7 +107,7 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
               <div>
                 <label htmlFor={`${id}-email`} className={LABEL}>EMAIL</label>
                 <input
-                  id={`${id}-email`} type="email" autoComplete="email" placeholder="you@example.com" maxLength={254} required
+                  id={`${id}-email`} type="email" autoComplete="email" placeholder="you@example.com" required
                   value={draft.email} onChange={(e) => set({ email: e.target.value })}
                   aria-invalid={!!errors.email} aria-describedby={errors.email && `${id}-email-err`}
                   className={`${INPUT} ${errors.email ? BAD : ''}`}
@@ -136,7 +143,7 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
                   <div key={i}>
                     <div className="flex gap-2">
                       <input
-                        type="url" inputMode="url" data-link={i} aria-label={`Profile link ${i + 1}`} placeholder="https://" maxLength={MAX_LINK}
+                        type="url" inputMode="url" data-link={i} aria-label={`Profile link ${i + 1}`} placeholder="https://"
                         value={value} onChange={(e) => set({ links: draft.links.map((l, x) => (x === i ? e.target.value : l)) })}
                         aria-invalid={!!errors.links[i]} aria-describedby={errors.links[i] && `${id}-link-${i}-err`}
                         className={`${INPUT} min-w-0 flex-1 ${errors.links[i] ? BAD : ''}`}
@@ -179,7 +186,7 @@ export function CreatorWaitlistDialog({ onClose }: { onClose: () => void }) {
           </DialogBody>
           <DialogFooter>
             {failure && <p role="alert" className="w-full text-[13px] font-semibold leading-snug text-gph-danger">{failure}</p>}
-            <button type="button" onClick={onClose} className={btn('secondary')}>Cancel</button>
+            <button type="button" aria-disabled={sending} onClick={close} className={btn('secondary')}>Cancel</button>
             <button type="submit" aria-disabled={sending} className={btn('primary')}>{sending ? 'Joining…' : 'Join waitlist'}</button>
           </DialogFooter>
         </form>

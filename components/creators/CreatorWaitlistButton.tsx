@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { isEnabled } from '@/lib/feature-flags';
-import { CreatorWaitlistDialog } from './CreatorWaitlistDialog';
+import { CreatorWaitlistDialog, EMPTY_DRAFT } from './CreatorWaitlistDialog';
 
 /** Opens the creator waitlist popup. The caller styles it; hidden while signups are switched off. */
 export function CreatorWaitlistButton({ className }: { className: string }) {
   const [open, setOpen] = useState(false);
+  // Kept here so closing the popup by accident doesn't lose what was typed
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   if (!isEnabled('api:creators')) return null;
   return (
     <>
@@ -16,7 +18,7 @@ export function CreatorWaitlistButton({ className }: { className: string }) {
           <path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {open && <CreatorWaitlistDialog onClose={() => setOpen(false)} />}
+      {open && <CreatorWaitlistDialog draft={draft} setDraft={setDraft} onClose={() => setOpen(false)} />}
     </>
   );
 }

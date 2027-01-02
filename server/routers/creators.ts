@@ -18,9 +18,11 @@ async function overLimit(ip: string | undefined): Promise<boolean> {
   if (!ip || !isEnabled("integration:redis:creators")) return false;
   const key = cacheKeys.creatorWaitlistJoins(createHash("sha256").update(ip).digest("hex"));
   try {
-    // NX keeps the first attempt's expiry, so the window can't be pushed along
-    await redis.set(key, 0, { ex: CACHE.creatorWaitlistJoins.ttl, nx: true });
-    return (await redis.incr(key)) > JOINS_PER_HOUR;
+    const joins = await redis.incr(key);
+    // NX keeps the first attempt's expiry, so the window can't be pushed along. Sent every
+    // time, so a key that somehow has none gets one instead of blocking the address for good.
+    await redis.expire(key, CACHE.creatorWaitlistJoins.ttl, "NX");
+    return joins > JOINS_PER_HOUR;
   } catch {
     return false;
   }
@@ -48,7 +50,7 @@ export const creatorsRouter = router({
         }, { onConflict: "email", ignoreDuplicates: true });
       if (error) {
         // The code only: Postgres details can quote the row, which is personal data
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `Waitlist signup failed (${error.code})` });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `Waitlist signup failed (${error.code || "no code: database unreachable?"})` });
       }
       return { ok: true };
     }),

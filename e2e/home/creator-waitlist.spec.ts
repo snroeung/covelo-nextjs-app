@@ -109,7 +109,29 @@ test('a failed save keeps the form and says so', async ({ page }) => {
   await fill(dialog);
   await dialog.getByRole('button', { name: 'Join waitlist' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Something went wrong on our side');
-  await expect(dialog.getByLabel('NAME', { exact: true })).toHaveValue('Ana Ruiz');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  // Closing keeps what was typed
+  await page.locator('#next').getByRole('button', { name: TITLE }).click();
+  await expect(dialog.getByLabel('NAME', { exact: true })).toHaveValue('Ana Ruiz');
+});
+
+test('a link that is too long is called out, not cut short', async ({ page }) => {
+  const dialog = await openPopup(page);
+  await dialog.getByLabel('Profile link 1').fill(`https://example.com/${'a'.repeat(300)}`);
+  await dialog.getByRole('button', { name: 'Join waitlist' }).click();
+  await expect(dialog.getByText('That link is too long.')).toBeVisible();
+});
+
+test('the Discover banner opens the same popup and says nothing about pay', async ({ page }) => {
+  await page.goto('/discover');
+  const button = page.getByRole('button', { name: TITLE });
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: TITLE });
+  await expect(dialog).toBeVisible();
+  await axe(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page.getByText(/paid on/i)).toHaveCount(0);
 });
