@@ -85,6 +85,11 @@ describe('Roadmap', () => {
     expect(roadmap()('button')).toHaveLength(0);
   });
 
+  it('gives the Discover banner one button, the waitlist', () => {
+    const $ = load(renderToStaticMarkup(<DiscoverCreatorBanner isDark={false} />));
+    expect($('button').map((_, el) => $(el).text()).get()).toEqual(['Join the creator waitlist']);
+  });
+
   it('never says how creators are paid, here or on Discover', () => {
     for (const text of [roadmap().text(), load(renderToStaticMarkup(<DiscoverCreatorBanner isDark={false} />)).text()]) {
       expect(text).toContain('Bring your audience to covelo');

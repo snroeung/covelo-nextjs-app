@@ -41,9 +41,6 @@ export function DiscoverCreatorBanner({ isDark }: Props) {
         </p>
         <div className="flex items-center gap-2.5 flex-wrap mt-8 md:mt-16">
           <CreatorWaitlistButton className="flex items-center gap-1.5 px-5 py-2.5 rounded-md text-[13px] font-bold bg-white text-gph-navy min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" />
-          <button type="button" className="px-4 py-2.5 rounded-md text-[12.5px] font-bold border border-white/28 text-white min-h-11">
-            How it works
-          </button>
         </div>
       </div>
 
