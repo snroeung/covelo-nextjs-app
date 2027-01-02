@@ -50,6 +50,7 @@ const handler = (req: Request) =>
         router: appRouter,
         createContext: ({ req }) => ({
           timeZone: zoneOrUtc(req.headers.get(TZ_HEADER)),
+          ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined,
           getAuth: createAuthLoader(hasSessionCookie(cookieNames(req))),
         }),
         responseMeta() {

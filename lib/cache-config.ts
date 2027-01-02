@@ -50,6 +50,9 @@ export const cacheKeys = {
   // Shared topic list for board chips + composer — never user-specific
   boardTopics:      () =>
     `board:topics`,
+  // Waitlist attempts from one network address (sha256, never the address itself): a counter, not cached data
+  creatorWaitlistJoins: (ipHash: string) =>
+    `creators:waitlist-joins:${ipHash}`,
 } as const;
 
 // Cache entry config — one place to change a TTL
@@ -75,4 +78,6 @@ export const CACHE = {
   cardCatalog:      { ttl: TTL.FIFTEEN_MINUTES },
   // Busted on topic create/merge/rename/status change
   boardTopics:      { ttl: TTL.FIVE_MINUTES },
+  // The rate-limit window
+  creatorWaitlistJoins: { ttl: TTL.ONE_HOUR },
 } as const;

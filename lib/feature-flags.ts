@@ -22,6 +22,7 @@ export type FlagName =
   | "api:portal-data"
   | "api:reports"
   | "api:board"
+  | "api:creators"
   // External integrations — scoped per API surface
   | "integration:google-places:places"
   | "integration:google-places:reviews"
@@ -32,6 +33,7 @@ export type FlagName =
   | "integration:redis:cards"
   | "integration:redis:portal-data"
   | "integration:redis:board"
+  | "integration:redis:creators"
   | "integration:anthropic:moderation"
   | "integration:supabase"
   | "integration:otel";
@@ -80,6 +82,8 @@ const FLAGS_CONFIG: Record<FlagName, FlagDef> = {
   "ui:board":                          { enabledIn: ["local", "beta", "production"], description: "/discover/board community board" },
   "ui:you":                            { enabledIn: ["local", "beta", "production"], description: "/you account page (mobile tab bar)" },
   "api:board":                         { enabledIn: ["local", "beta", "production"], description: "board tRPC router" },
+  "api:creators":                      { enabledIn: ["local", "beta", "production"], description: "creators tRPC router (waitlist signups); off also hides the waitlist buttons" },
+  "integration:redis:creators":        { enabledIn: ["local", "beta", "production"], description: "Redis — creator waitlist rate limit" },
   "integration:redis:board":           { enabledIn: ["local", "beta", "production"], description: "Redis caching — board topics list" },
   "integration:anthropic:moderation":  { enabledIn: ["local", "beta", "production"], description: "Claude Haiku — board post/comment moderation classifier" },
 } as const;
