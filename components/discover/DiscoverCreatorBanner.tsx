@@ -1,7 +1,5 @@
 'use client';
 
-import { CreatorWaitlistButton } from '@/components/creators/CreatorWaitlistButton';
-
 const REELS = [
   { label: '88k to Tokyo', dur: '0:45' },
   { label: 'Transfer in 60 seconds', dur: '1:02' },
@@ -40,7 +38,12 @@ export function DiscoverCreatorBanner({ isDark }: Props) {
           walkthroughs directly onto Discover, placed alongside the offers they reference.
         </p>
         <div className="flex items-center gap-2.5 flex-wrap mt-8 md:mt-16">
-          <CreatorWaitlistButton className="flex items-center gap-1.5 px-5 py-2.5 rounded-md text-[13px] font-bold bg-white text-gph-navy min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" />
+          <button type="button" className="flex items-center gap-1.5 px-5 py-2.5 rounded-md text-[13px] font-bold bg-white text-gph-navy min-h-11">
+            Join the creator waitlist
+            <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         </div>
       </div>
 

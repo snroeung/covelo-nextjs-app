@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { CreatorWaitlistButton } from '@/components/creators/CreatorWaitlistButton';
 import { btn } from '@/components/ui/button';
 
 // "What's next": Covelo AI and the creator program on top, then the smaller
@@ -96,7 +95,13 @@ export function Roadmap() {
               Creators will be able to publish short-form video, trip reports and award-booking walkthroughs directly onto
               Discover, placed alongside the offers they reference.
             </p>
-            <CreatorWaitlistButton className={btn('primary', 'md', 'self-start')} />
+            {/* No destination yet, same as the button in DiscoverCreatorBanner: the waitlist form is a separate task. */}
+            <button type="button" className={btn('primary', 'md', 'self-start')}>
+              Join the creator waitlist
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
             <div role="img" aria-label="Placeholder short-form videos" className="mt-1.5 grid grid-cols-4 gap-2.5">
               {REELS.map((r) => (
                 <div key={r.label} className="min-w-0">

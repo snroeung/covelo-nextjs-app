@@ -10,7 +10,6 @@ vi.mock("@/server/routers/_app", async () => {
         await timed("redis.get", async () => null, { note: (r) => (r ? "hit" : "miss") });
         return "pong";
       }),
-      ip: publicProcedure.query(({ ctx }) => ctx.ip ?? null),
     }),
   };
 });
@@ -19,25 +18,6 @@ import { GET } from "@/app/api/trpc/[trpc]/route";
 
 const call = (headers: Record<string, string> = {}) =>
   GET(new Request("http://localhost/api/trpc/ping", { headers }));
-
-describe("GET /api/trpc — caller address", () => {
-  const ipFor = async (headers: Record<string, string>) => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    const res = await GET(new Request("http://localhost/api/trpc/ip", { headers }));
-    info.mockRestore();
-    return (await res.json()).result.data;
-  };
-
-  it("takes the address Vercel sets, whatever the client puts in x-forwarded-for", async () => {
-    const vercel = { "x-vercel-forwarded-for": "203.0.113.7" };
-    expect(await ipFor(vercel)).toBe("203.0.113.7");
-    expect(await ipFor({ ...vercel, "x-forwarded-for": "198.51.100.1" })).toBe("203.0.113.7");
-  });
-
-  it("does not fall back to a client-sent x-forwarded-for", async () => {
-    expect(await ipFor({ "x-forwarded-for": "198.51.100.1" })).toBeNull();
-  });
-});
 
 describe("GET /api/trpc — Server-Timing and [perf] log", () => {
   const OLD = { ...process.env };

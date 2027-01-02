@@ -169,14 +169,6 @@ Card guide backed by the `card_catalog` table (migration 040), edited in Admin â
 - Live offers are grouped by offer type (`lib/cards/offerGroups.ts`): transfer bonuses, then spending offers by `bonus_type`. Highest value first.
 - Onboarding's picker (`onboardingCards()`) takes names and fees from the same table and still works without it.
 
-### Creator waitlist (`components/creators/`)
-`CreatorWaitlistButton` (home "What's next" card, Discover banner) opens `CreatorWaitlistDialog`: centered on desktop, bottom sheet on phones
-(`Dialog` with `sheetOnPhone`). Choices, limits and checks live in `lib/creators/waitlist.ts`, shared with the router.
-- `creators.joinWaitlist` is public, limited per network address, and writes `creator_waitlist` (migration 041) with the service role.
-  Clients can't read the table; view signups in the Supabase dashboard. A repeat email gets the same answer and changes nothing.
-- No email is sent yet. `api:creators` off hides both buttons.
-- **Creator pay is not decided. Never say or imply how creators are paid.**
-
 ### Hotel reviews (`components/hotels/GoogleReviews.tsx`)
 Reviews come **only from Google Places (New)** â€” Duffel's `review_score` / `review_count` /
 `accommodation.reviews` are unattributed and not used anywhere. Flow: `places.hotelReviews`

@@ -79,15 +79,9 @@ describe('Roadmap', () => {
     expect($('button').text()).toBe('Join the creator waitlist');
   });
 
-  it('hides the waitlist button while signups are switched off', () => {
-    const real = flags.isEnabled;
-    vi.spyOn(flags, 'isEnabled').mockImplementation((f) => f !== 'api:creators' && real(f));
-    expect(roadmap()('button')).toHaveLength(0);
-  });
-
   it('gives the Discover banner one button, the waitlist', () => {
     const $ = load(renderToStaticMarkup(<DiscoverCreatorBanner isDark={false} />));
-    expect($('button').map((_, el) => $(el).text()).get()).toEqual(['Join the creator waitlist']);
+    expect($('button').map((_, el) => $(el).text().trim()).get()).toEqual(['Join the creator waitlist']);
   });
 
   it('never says how creators are paid, here or on Discover', () => {

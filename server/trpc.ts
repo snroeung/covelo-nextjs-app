@@ -8,8 +8,6 @@ import { timed, withProcedure } from "@/lib/timing";
 /** What every request carries before auth: the viewer's IANA time zone (already validated, UTC when unknown). */
 export interface TrpcContext {
   timeZone?: string;
-  /** Caller's network address as Vercel reports it, for rate limits only. Absent off Vercel (local, tests, jobs). */
-  ip?: string;
   /** Resolves the caller once per HTTP request (see `createAuthLoader`). Absent in tests/jobs, where each procedure asks Supabase itself. */
   getAuth?: () => Promise<AuthResult>;
 }
