@@ -39,6 +39,14 @@ export default function HomePage() {
     setPhase(seen ? 'done' : 'intro');
   }, [loading, user, router]);
 
+  // Keep anything scrolled into view (keyboard focus, #hash links) clear of the sticky NavBar.
+  useEffect(() => {
+    if (phase !== 'done') return;
+    const el = document.documentElement;
+    el.style.scrollPaddingTop = '64px';
+    return () => { el.style.scrollPaddingTop = ''; };
+  }, [phase]);
+
   function dismissIntro() {
     try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ }
     setPhase('done');

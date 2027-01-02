@@ -82,6 +82,19 @@ test.describe('Home — / (signed out)', () => {
     });
   }
 
+  test('a focused control scrolls clear of the sticky nav', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
+    const tile = page.locator('#features').getByRole('link').first();
+    await tile.focus();
+    const gap = () => page.evaluate(() =>
+      document.activeElement!.getBoundingClientRect().top - document.querySelector('nav')!.getBoundingClientRect().bottom);
+    await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  });
+
   test('the account CTA navigates to the auth page', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
