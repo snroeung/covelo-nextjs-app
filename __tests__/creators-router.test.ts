@@ -24,6 +24,7 @@ beforeEach(() => {
   upsert.mockResolvedValue({ error: null });
   vi.mocked(getSupabaseAdmin).mockReturnValue({ from } as never);
   vi.mocked(redis.incr).mockResolvedValue(1);
+  vi.mocked(redis.expire).mockResolvedValue(1);
 });
 
 describe('creators.joinWaitlist', () => {
@@ -55,6 +56,12 @@ describe('creators.joinWaitlist', () => {
     const key = expect.stringMatching(/^creators:waitlist-joins:[0-9a-f]{64}$/);
     expect(redis.incr).toHaveBeenCalledWith(key);
     expect(redis.expire).toHaveBeenCalledWith(key, 3600, 'NX');
+  });
+
+  it('still stops an address over the limit when setting the expiry fails', async () => {
+    vi.mocked(redis.incr).mockResolvedValue(11);
+    vi.mocked(redis.expire).mockRejectedValue(new Error('down'));
+    await expect(join()).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
   });
 
   it('still saves when Redis is down or switched off', async () => {

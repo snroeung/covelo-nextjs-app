@@ -135,3 +135,28 @@ test('the Discover banner opens the same popup and says nothing about pay', asyn
   await expect(button).toBeFocused();
   await expect(page.getByText(/paid on/i)).toHaveCount(0);
 });
+
+test('the popup waits for the save before it can close or change', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/trpc/creators.joinWaitlist*', async (route) => { await held; await route.fulfill(OK); });
+  const dialog = await openPopup(page);
+  await fill(dialog);
+  await dialog.getByRole('button', { name: 'Join waitlist' }).click();
+  await expect(dialog.getByRole('button', { name: 'Joining…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await dialog.getByLabel('NAME', { exact: true }).pressSequentially('x');
+  await expect(dialog.getByLabel('NAME', { exact: true })).toHaveValue('Ana Ruiz');
+  release();
+  await expect(dialog.getByRole('heading', { name: "You're on the waitlist" })).toBeVisible();
+});
+
+test('a save that never answers gives up and lets the visitor out', async ({ page }) => {
+  await page.route('**/api/trpc/creators.joinWaitlist*', () => {});
+  const dialog = await openPopup(page);
+  await fill(dialog);
+  await dialog.getByRole('button', { name: 'Join waitlist' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('taking too long', { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});

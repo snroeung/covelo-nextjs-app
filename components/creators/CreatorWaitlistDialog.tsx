@@ -12,6 +12,8 @@ import {
 import { trpc } from '@/lib/trpc-client';
 
 export const EMPTY_DRAFT: WaitlistDraft = { name: '', email: '', platforms: [], links: [''], audienceSize: '' };
+/** Give up waiting after this long. Trying again is safe: a repeat email changes nothing. */
+const SEND_TIMEOUT_MS = 15_000;
 const INPUT = `${FIELD} min-h-11`;
 const BAD = 'border-gph-danger!';
 
@@ -37,7 +39,8 @@ export function CreatorWaitlistDialog({ draft, setDraft, onClose }: {
   const checked = checkWaitlist(draft);
   const errors: WaitlistErrors = tried && 'errors' in checked ? checked.errors : { links: {} };
 
-  const set = (patch: Partial<WaitlistDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  // Typing waits while a save is under way: it would be missing from what was sent
+  const set = (patch: Partial<WaitlistDraft>) => { if (!sending) setDraft((d) => ({ ...d, ...patch })); };
   const togglePlatform = (p: PlatformId) =>
     set({ platforms: draft.platforms.includes(p) ? draft.platforms.filter((x) => x !== p) : [...draft.platforms, p] });
 
@@ -55,12 +58,13 @@ export function CreatorWaitlistDialog({ draft, setDraft, onClose }: {
       return;
     }
     setSending(true);
+    const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
     try {
-      await trpc.creators.joinWaitlist.mutate(checked.entry);
+      await trpc.creators.joinWaitlist.mutate(checked.entry, { signal });
       setSentTo(checked.entry.email);
       setDraft(EMPTY_DRAFT);
     } catch (err) {
-      setFailure(describeError(err).message);
+      setFailure(signal.aborted ? 'This is taking too long. Check your connection and try again.' : describeError(err).message);
     } finally {
       setSending(false);
     }

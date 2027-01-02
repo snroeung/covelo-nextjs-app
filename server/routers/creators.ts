@@ -21,7 +21,7 @@ async function overLimit(ip: string | undefined): Promise<boolean> {
     const joins = await redis.incr(key);
     // NX keeps the first attempt's expiry, so the window can't be pushed along. Sent every
     // time, so a key that somehow has none gets one instead of blocking the address for good.
-    await redis.expire(key, CACHE.creatorWaitlistJoins.ttl, "NX");
+    await redis.expire(key, CACHE.creatorWaitlistJoins.ttl, "NX").catch(() => {});
     return joins > JOINS_PER_HOUR;
   } catch {
     return false;
