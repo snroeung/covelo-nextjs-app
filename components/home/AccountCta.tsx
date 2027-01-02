@@ -8,7 +8,7 @@ import { signedInHome } from '@/lib/landing';
 // inline link to continue browsing (straight to search) without an account.
 export function AccountCta() {
   return (
-    <section id="join" className="mx-auto mb-20 max-w-[1280px] px-6 pt-20" style={{ scrollSnapAlign: 'start' }}>
+    <section id="join" className="mx-auto mb-20 max-w-[1280px] px-6 pt-20">
       <div
         className="flex flex-wrap items-center justify-between gap-8 rounded-[18px] border border-gph-line p-12"
         style={{ background: 'color-mix(in srgb, var(--gph-accent-green) 8%, var(--gph-card))' }}

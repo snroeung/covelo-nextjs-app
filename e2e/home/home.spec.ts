@@ -52,7 +52,7 @@ test.describe('Home — / (signed out)', () => {
     await expect(page.getByText(new RegExp(`STEP 02 / ${FIRST_CHAPTER_STEPS}`))).toBeVisible();
   });
 
-  test('controls stay reachable with scroll-snap on a short viewport', async ({ page }) => {
+  test('controls stay reachable on a short viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
@@ -63,18 +63,37 @@ test.describe('Home — / (signed out)', () => {
     await next.click();
   });
 
-  test('no scroll-snap on a mobile viewport, snap on desktop', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 800 });
+  for (const width of [375, 1280]) {
+    test(`the page scrolls freely, with no section snap, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.getByRole('button', { name: /scroll to continue/i }).click();
+      await expect(page.getByLabel(INTRO)).toBeHidden();
+
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe('none');
+      // Stops between two sections instead of jumping to the nearest one
+      const target = await page.evaluate(() => {
+        const y = Math.round(document.querySelector('#features')!.getBoundingClientRect().top + window.scrollY) - 250;
+        window.scrollTo(0, y);
+        return y;
+      });
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+      expect(Math.abs((await page.evaluate(() => window.scrollY)) - target)).toBeLessThan(2);
+    });
+  }
+
+  test('a focused control scrolls clear of the sticky nav', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
-      .toBe('');
+    await expect(page.getByLabel(INTRO)).toBeHidden();
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.style.scrollSnapType))
-      .toContain('y');
+    // Worst case: the browser brings the control just to the top edge
+    const tile = page.locator('#features').getByRole('link').first();
+    await tile.evaluate((el: HTMLElement) => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' }); });
+    const gap = () => page.evaluate(() =>
+      document.activeElement!.getBoundingClientRect().top - document.querySelector('nav')!.getBoundingClientRect().bottom);
+    await expect.poll(gap).toBeGreaterThanOrEqual(0);
   });
 
   test('the account CTA navigates to the auth page', async ({ page }) => {
@@ -106,6 +125,31 @@ test.describe('Home — / (signed out)', () => {
     ).toBeVisible();
   });
 
+  test('Features shows four tiles that link to their pages, with no status badges', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /scroll to continue/i }).click();
+
+    const features = page.locator('#features');
+    await features.scrollIntoViewIfNeeded();
+    await expect(features.getByRole('link')).toHaveCount(4);
+    for (const [name, href] of [
+      ['Discover deals', '/discover'],
+      ['The board', '/discover/board'],
+      ['Cards', '/cards'],
+      ['Trip planner', '/trip-planner'],
+    ]) {
+      const tile = features.getByRole('link').filter({ has: page.getByRole('heading', { name, exact: true }) });
+      await expect(tile).toBeVisible();
+      await expect(tile).toHaveAttribute('href', href);
+    }
+    for (const section of [features, page.locator('#next')]) {
+      await expect(section.getByText(/^(available now|coming soon|later|new)$/i)).toHaveCount(0);
+    }
+
+    await features.getByRole('heading', { name: 'Cards', exact: true }).click();
+    await expect(page).toHaveURL(/\/cards$/);
+  });
+
   test('the "What\'s next" roadmap shows the creator program and planned features', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /scroll to continue/i }).click();
@@ -114,10 +158,28 @@ test.describe('Home — / (signed out)', () => {
     const creator = next.getByRole('heading', { name: /^Bring your audience to covelo$/ });
     await creator.scrollIntoViewIfNeeded();
     await expect(creator).toBeVisible();
-    await expect(next.getByText('COMING SOON', { exact: true })).toHaveCount(2);
-    await expect(next.getByRole('heading', { name: /claude and chatgpt connector/i })).toBeVisible();
-    await expect(next.getByRole('heading', { name: /price notifications/i })).toBeVisible();
+    await expect(next.getByRole('button', { name: 'Join the creator waitlist' })).toBeVisible();
+    for (const name of ['Covelo for iPhone', 'Points price search', 'Price alerts', 'Claude and ChatGPT connector']) {
+      await expect(next.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
   });
+
+  for (const width of [375, 768, 1024, 1280]) {
+    test(`Features and What's next fit a ${width}px screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.getByRole('button', { name: /scroll to continue/i }).click();
+      await page.locator('#next').scrollIntoViewIfNeeded();
+
+      // Nothing wider than the page, and no tile drawing taller than its frame
+      const spills = await page.evaluate(() => ({
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        art: [...document.querySelectorAll('#features a > div:first-child')]
+          .filter((el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth).length,
+      }));
+      expect(spills).toEqual({ page: 0, art: 0 });
+    });
+  }
 
   test('passes accessibility checks after the intro is dismissed', async ({ page }) => {
     await page.goto('/');

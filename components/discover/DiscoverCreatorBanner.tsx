@@ -35,8 +35,7 @@ export function DiscoverCreatorBanner({ isDark }: Props) {
         </h2>
         <p className="mt-3.5 text-sm md:text-[14.5px] leading-relaxed text-white/70 max-w-[520px]">
           Creators will be able to publish short-form video, trip reports, and award-booking
-          walkthroughs directly onto Discover — placed alongside the offers they reference, and
-          paid on the bookings they drive.
+          walkthroughs directly onto Discover, placed alongside the offers they reference.
         </p>
         <div className="flex items-center gap-2.5 flex-wrap mt-8 md:mt-16">
           <button type="button" className="flex items-center gap-1.5 px-5 py-2.5 rounded-md text-[13px] font-bold bg-white text-gph-navy min-h-11">
@@ -44,9 +43,6 @@ export function DiscoverCreatorBanner({ isDark }: Props) {
             <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-          </button>
-          <button type="button" className="px-4 py-2.5 rounded-md text-[12.5px] font-bold border border-white/28 text-white min-h-11">
-            How it works
           </button>
         </div>
       </div>

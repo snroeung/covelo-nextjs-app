@@ -21,7 +21,7 @@ type Phase = 'pending' | 'redirect' | 'intro' | 'done';
 
 // Marketing home. Signed-out only — an authenticated visit redirects to signedInHome().
 // The intro overlay shows once per session; after it is dismissed the NavBar
-// slides in, the deck starts, and the document gains vertical scroll-snap.
+// slides in and the deck starts.
 export default function HomePage() {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -39,31 +39,12 @@ export default function HomePage() {
     setPhase(seen ? 'done' : 'intro');
   }, [loading, user, router]);
 
-  // Vertical scroll-snap once the intro is gone (not while it is up).
-  // Desktop only — mobile scrolls freely.
+  // Keep controls scrolled into view by keyboard focus clear of the sticky NavBar (69px) plus their focus ring.
   useEffect(() => {
     if (phase !== 'done') return;
     const el = document.documentElement;
-    const mq = window.matchMedia('(min-width: 768px)');
-    const apply = () => {
-      if (mq.matches) {
-        el.style.scrollSnapType = 'y mandatory';
-        el.style.scrollBehavior = 'smooth';
-        el.style.scrollPaddingTop = '64px'; // clear the sticky NavBar on snap
-      } else {
-        el.style.scrollSnapType = '';
-        el.style.scrollBehavior = '';
-        el.style.scrollPaddingTop = '';
-      }
-    };
-    apply();
-    mq.addEventListener('change', apply);
-    return () => {
-      mq.removeEventListener('change', apply);
-      el.style.scrollSnapType = '';
-      el.style.scrollBehavior = '';
-      el.style.scrollPaddingTop = '';
-    };
+    el.style.scrollPaddingTop = '80px';
+    return () => { el.style.scrollPaddingTop = ''; };
   }, [phase]);
 
   function dismissIntro() {
@@ -98,9 +79,7 @@ export default function HomePage() {
         <Features />
         <Roadmap />
         <AccountCta />
-        <div style={{ scrollSnapAlign: 'end' }}>
-          <Footer />
-        </div>
+        <Footer />
       </main>
     </div>
   );
